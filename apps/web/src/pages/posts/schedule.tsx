@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 
+import { CircleAlert, CircleCheck } from "@keyline-icons/react/duotone";
 import { useQuery } from "@tanstack/react-query";
 import { addDays, addMonths, startOfMonth, startOfWeek } from "date-fns";
 
@@ -267,17 +268,21 @@ export default function SchedulePage() {
                       <span className="hidden min-h-0 flex-col gap-0.5 md:flex">
                         {entries.slice(0, VISIBLE_CHIPS).map((group) => {
                           const post = group[0]!;
+                          const failed = group.some(
+                            (item) => item.status === "FAILED"
+                          );
+                          const posted = group.every(
+                            (item) => item.status === "SUCCESS"
+                          );
                           return (
                             <span
                               key={post.id}
                               title={post.text || "Media post"}
                               className={cn(
                                 "flex items-center gap-1.5 truncate rounded-md bg-background px-1.5 py-0.5 text-[11px] ring-1 ring-border",
-                                group.some((item) => item.status === "FAILED")
+                                failed
                                   ? "text-destructive ring-destructive/40"
-                                  : group.every(
-                                      (item) => item.status === "SUCCESS"
-                                    ) && "text-muted-foreground"
+                                  : posted && "text-muted-foreground"
                               )}
                             >
                               {post.mediaKeys[0] ? (
@@ -302,9 +307,27 @@ export default function SchedulePage() {
                                   ×{group.length}
                                 </span>
                               )}
-                              <span dir="auto" className="truncate">
+                              <span
+                                dir="auto"
+                                className="min-w-0 flex-1 truncate"
+                              >
                                 {post.text || "Media post"}
                               </span>
+                              {failed ? (
+                                <CircleAlert
+                                  role="img"
+                                  aria-label="Failed"
+                                  className="size-3.5 shrink-0 text-destructive"
+                                />
+                              ) : (
+                                posted && (
+                                  <CircleCheck
+                                    role="img"
+                                    aria-label="Posted"
+                                    className="size-3.5 shrink-0 text-lime-600 dark:text-lime-400"
+                                  />
+                                )
+                              )}
                             </span>
                           );
                         })}

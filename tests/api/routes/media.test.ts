@@ -62,3 +62,24 @@ test("media upload falls back to the request content type and rejects oversized 
   ).toBe(413);
   expect(h.MEDIA_BUCKET.put).toHaveBeenCalledTimes(1);
 });
+
+test("media file serves byte ranges so videos can play and seek", async () => {
+  const h = harness(media, "/media");
+  h.env.MEDIA_BUCKET.head.mockResolvedValue({ size: 10 });
+  h.env.MEDIA_BUCKET.get.mockResolvedValue({
+    body: "2345",
+    httpEtag: '"e"',
+    writeHttpMetadata() {},
+  });
+  const url = "/media/file?key=media/user-1/a.mp4";
+  const partial = await h.request(url, { headers: { range: "bytes=2-5" } });
+  expect(partial.status).toBe(206);
+  expect(partial.headers.get("content-range")).toBe("bytes 2-5/10");
+  expect(h.env.MEDIA_BUCKET.get.mock.calls[0]![1]).toEqual({
+    range: { offset: 2, length: 4 },
+  });
+  const suffix = await h.request(url, { headers: { range: "bytes=-3" } });
+  expect(suffix.headers.get("content-range")).toBe("bytes 7-9/10");
+  const outside = await h.request(url, { headers: { range: "bytes=20-" } });
+  expect(outside.status).toBe(416);
+});

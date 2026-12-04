@@ -1,7 +1,14 @@
 import { type ReactNode, useState } from "react";
 
+import { Play } from "@keyline-icons/react/duotone";
 import { cn } from "cn";
 
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { isVideoKey, mediaUrl } from "@/lib/api";
 import type { Post } from "@/lib/types";
@@ -9,9 +16,11 @@ import type { Post } from "@/lib/types";
 export function MediaThumb({
   mediaKey,
   className,
+  playable,
 }: {
   mediaKey: string;
   className?: string;
+  playable?: boolean;
 }) {
   const [broken, setBroken] = useState(false);
   const video = isVideoKey(mediaKey);
@@ -45,12 +54,59 @@ export function MediaThumb({
           className="size-full object-cover"
         />
       )}
-      {video && !broken && (
-        <span className="absolute bottom-1 left-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[9px] text-white backdrop-blur-sm">
-          Video
-        </span>
-      )}
+      {video &&
+        !broken &&
+        (playable ? (
+          <VideoPlayer mediaKey={mediaKey} />
+        ) : (
+          <span className="absolute bottom-1 left-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[9px] text-white backdrop-blur-sm">
+            Video
+          </span>
+        ))}
     </span>
+  );
+}
+
+function VideoPlayer({ mediaKey }: { mediaKey: string }) {
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Play video"
+        onClick={() => {
+          setFailed(false);
+          setOpen(true);
+        }}
+        className="absolute inset-0 z-10 grid cursor-pointer place-items-center outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <span className="grid size-6 place-items-center rounded-full bg-black/60 text-white backdrop-blur-sm">
+          <Play className="size-3.5" />
+        </span>
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="gap-3 rounded-2xl p-3 pt-12 sm:max-w-2xl">
+          <DialogTitle className="sr-only">Video</DialogTitle>
+          <DialogDescription className="sr-only">
+            Video attached to this post.
+          </DialogDescription>
+          <video
+            src={mediaUrl(mediaKey)}
+            controls
+            autoPlay
+            playsInline
+            onError={() => setFailed(true)}
+            className="max-h-[75dvh] w-full rounded-xl bg-black"
+          />
+          {failed && (
+            <p role="status" className="text-sm text-muted-foreground">
+              This browser cannot play this video.
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -78,7 +134,11 @@ export function PostVisual({
   return (
     <span className={cn("relative size-14 shrink-0", className)}>
       {first ? (
-        <MediaThumb mediaKey={first} className="size-full rounded-xl" />
+        <MediaThumb
+          mediaKey={first}
+          playable
+          className="size-full rounded-xl"
+        />
       ) : (
         <span className="grid size-full place-items-center rounded-xl bg-secondary text-muted-foreground">
           <Icon name={badge === null ? "layers" : "image"} size={20} />
@@ -119,9 +179,13 @@ export function MediaGrid({ keys }: { keys: string[] }) {
             shown.length === 3 && index === 0 && "row-span-2"
           )}
         >
-          <MediaThumb mediaKey={key} className="size-full rounded-xl" />
+          <MediaThumb
+            mediaKey={key}
+            playable
+            className="size-full rounded-xl"
+          />
           {index === 3 && keys.length > 4 && (
-            <span className="absolute inset-0 grid place-items-center rounded-xl bg-black/50 text-sm text-white tabular-nums">
+            <span className="pointer-events-none absolute inset-0 z-20 grid place-items-center rounded-xl bg-black/50 text-sm text-white tabular-nums">
               +{keys.length - 4}
             </span>
           )}
