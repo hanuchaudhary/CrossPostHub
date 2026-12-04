@@ -1,33 +1,35 @@
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
+
 import { createAuth } from "./lib/auth";
-import { post as social } from "./modules/post";
-import { consumePosts } from "./queue";
-import type { Bindings, PostJob } from "./types";
 import { apiCors } from "./middleware/cors";
 import { handleError, handleNotFound } from "./middleware/error-handler";
+import { post as social } from "./modules/post";
+import { consumePosts } from "./queue";
 import admin from "./routes/admin";
 import ai from "./routes/ai";
 import announcement from "./routes/announcement";
 import contact from "./routes/contact";
+import media from "./routes/media";
 import notifications from "./routes/notifications";
 import payment from "./routes/payment";
 import posts from "./routes/posts";
-import slots from "./routes/slots";
-import media from "./routes/media";
-import user from "./routes/user";
 import {
+  type AppEnv,
   prismaMiddleware,
   sessionMiddleware,
-  type AppEnv,
 } from "./routes/shared";
+import slots from "./routes/slots";
+import type { Bindings, PostJob } from "./types";
 
 const app = new Hono<AppEnv>();
 
 app.use("*", logger());
 const defaultHeaders = secureHeaders();
-const mediaHeaders = secureHeaders({ crossOriginResourcePolicy: "cross-origin" });
+const mediaHeaders = secureHeaders({
+  crossOriginResourcePolicy: "cross-origin",
+});
 app.use("*", (c, next) =>
   c.req.path === "/api/media/file"
     ? mediaHeaders(c, next)
@@ -57,7 +59,6 @@ app.route("/api/ai", ai);
 app.route("/api/admin", admin);
 app.route("/api/announcement", announcement);
 app.route("/api/contact", contact);
-app.route("/api", user);
 
 export default {
   fetch: app.fetch,

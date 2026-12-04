@@ -29,10 +29,8 @@ import type {
   AdminUserDetail,
   AdminUserFilters,
   AdminUserList,
-  OverviewResponse,
   Platform,
   Post,
-  PostGroups,
   PostInput,
   SubscriptionResponse,
   UploadResponse,
@@ -43,18 +41,12 @@ export const api = axios.create({
   withCredentials: true,
 });
 export const getPosts = async (offset = 0) =>
-  (await api.get<PostGroups>("/post", { params: { limit: 50, offset } })).data;
+  (await api.get<{ posts: Post[] }>("/post", { params: { limit: 50, offset } }))
+    .data.posts;
 export const getAllPosts = async () => {
   const collected = new Map<string, Post>();
   for (let offset = 0; ; offset += 50) {
-    const groups = await getPosts(offset);
-    const page = [
-      ...new Map(
-        Object.values(groups)
-          .flat()
-          .map((post) => [post.id, post])
-      ).values(),
-    ];
+    const page = await getPosts(offset);
     page.forEach((post) => collected.set(post.id, post));
     if (page.length < 50) break;
   }
@@ -150,8 +142,6 @@ export const isVideoKey = (key: string) =>
   /\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(key);
 export const deleteMedia = async (mediaKey: string) =>
   (await api.post("/post/delete/media", { mediaKey })).data;
-export const getOverview = async () =>
-  (await api.get<OverviewResponse>("/user")).data;
 export const getAdminOverview = async () =>
   (await api.get<AdminOverview>("/admin/overview")).data;
 export const getAdminUsers = async (filters: AdminUserFilters) =>

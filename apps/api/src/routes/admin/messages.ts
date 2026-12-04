@@ -69,9 +69,8 @@ app.get("/contact", async (c) => {
     .parse(c.req.query());
   const where = status ? { resolved: status === "resolved" } : {};
   const db = dbFor(c);
-  const [total, open, rows] = await Promise.all([
+  const [total, rows] = await Promise.all([
     db.contactMessage.count({ where }),
-    db.contactMessage.count({ where: { resolved: false } }),
     db.contactMessage.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -87,7 +86,7 @@ app.get("/contact", async (c) => {
       },
     }),
   ]);
-  return c.json({ total, open, pageSize: PAGE_SIZE, rows });
+  return c.json({ total, pageSize: PAGE_SIZE, rows });
 });
 
 app.patch("/contact/:id", async (c) => {

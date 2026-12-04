@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { dbFor, requireUser, type AppContext, type AppEnv } from "./shared";
-import type { Bindings } from "../types";
 
 const notifications = new Hono<AppEnv>();
 
@@ -14,6 +13,13 @@ notifications.get("/", async (c: AppContext) => {
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
       take: 50,
+      select: {
+        id: true,
+        type: true,
+        message: true,
+        read: true,
+        createdAt: true,
+      },
     }),
     db.notification.count({ where: { userId: user.id, read: false } }),
   ]);

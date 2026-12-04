@@ -12,54 +12,7 @@ import { getDodo } from "../lib/dodo";
 import { isAdmin, usageFor } from "../lib/plan";
 import { type AppEnv, dbFor, requireUser } from "./shared";
 
-function transactionJson(transaction: Record<string, unknown>) {
-  return { ...transaction, order_id: transaction.orderId };
-}
-
 const app = new Hono<AppEnv>();
-
-app.get("", async (c) => {
-  const user = await requireUser(c);
-  if (!user) return c.json({ message: "Unauthorized" }, 401);
-  const db = dbFor(c);
-  const [transactions, subscriptions] = await Promise.all([
-    db.transaction.findMany({
-      where: { userId: user.id },
-      include: { subscription: true },
-      orderBy: { createdAt: "desc" },
-      take: 5,
-    }),
-    db.subscription.findMany({
-      where: { userId: user.id, status: "active" },
-      orderBy: { updatedAt: "desc" },
-    }),
-  ]);
-  return c.json({
-    transactions: transactions.map((item) =>
-      transactionJson(item as unknown as Record<string, unknown>)
-    ),
-    subscriptions,
-  });
-});
-
-app.post("", async (c) => {
-  const user = await requireUser(c);
-  if (!user) return c.json({ message: "Unauthorized" }, 401);
-  const { order_id } = z
-    .object({ order_id: z.string() })
-    .parse(await c.req.json());
-  const transaction = await dbFor(c).transaction.findFirst({
-    where: {
-      userId: user.id,
-      OR: [{ id: order_id }, { orderId: order_id }, { paymentId: order_id }],
-    },
-  });
-  return c.json({
-    transaction: transaction
-      ? transactionJson(transaction as unknown as Record<string, unknown>)
-      : null,
-  });
-});
 
 app.get("/subscription", async (c) => {
   const user = await requireUser(c);
@@ -70,19 +23,27 @@ app.get("/subscription", async (c) => {
       status: "active",
       subscription: { planId: ADMIN_PLAN.id },
     });
+  const select = {
+    status: true,
+    planId: true,
+    nextBillingAt: true,
+    dodoSubscriptionId: true,
+  };
   const active = await db.subscription.findFirst({
     where: { userId: user.id, status: "active" },
     orderBy: { updatedAt: "desc" },
+    select,
   });
   const subscription =
     active ??
     (await db.subscription.findFirst({
       where: { userId: user.id, dodoSubscriptionId: { not: null } },
       orderBy: { updatedAt: "desc" },
+      select,
     }));
-  return subscription
-    ? c.json({ status: subscription.status, subscription })
-    : c.json({ status: "none" });
+  if (!subscription) return c.json({ status: "none" });
+  const { status, ...details } = subscription;
+  return c.json({ status, subscription: details });
 });
 
 app.get("/usage", async (c) => {
@@ -113,14 +74,10 @@ app.post("/subscribe", async (c) => {
       409
     );
   if (plan.price === 0) {
-    const subscription = await db.subscription.create({
+    await db.subscription.create({
       data: { userId: user.id, planId: plan.id, status: "active" },
     });
-    return c.json({
-      message: "Free plan activated",
-      subscriptionId: subscription.id,
-      checkout_url: `${c.env.CLIENT_URL}/dashboard`,
-    });
+    return c.json({ checkout_url: `${c.env.CLIENT_URL}/dashboard` });
   }
   const productId = productIdForPlan(plan.id, c.env);
   if (!productId)
@@ -141,10 +98,7 @@ app.post("/subscribe", async (c) => {
     },
     return_url: `${c.env.CLIENT_URL}/billing`,
   });
-  return c.json({
-    checkout_url: checkout.checkout_url,
-    checkout_id: checkout.session_id,
-  });
+  return c.json({ checkout_url: checkout.checkout_url });
 });
 
 export default app;

@@ -33,7 +33,6 @@ for (const [method, path] of [
   ["PATCH", "/post/post-1"],
   ["DELETE", "/post/post-1"],
   ["POST", "/post/post-1/retry"],
-  ["POST", "/post/post-1/publish"],
 ]) {
   test(`posts rejects unauthenticated ${method} ${path}`, async () => {
     const h = harness(posts, "/post", false);
@@ -119,14 +118,10 @@ test("posts queues each selected provider and returns its job", async () => {
     {
       provider: "twitter",
       jobId: "post-twitter",
-      status: "queued",
-      scheduledFor: null,
     },
     {
       provider: "bluesky",
       jobId: "post-bluesky",
-      status: "queued",
-      scheduledFor: null,
     },
   ]);
   expect(h.CROSSPOSTHUB_QUEUE.send).toHaveBeenCalledTimes(2);
@@ -187,7 +182,7 @@ test("posts persists schedules and caps the initial queue delay", async () => {
   });
 });
 
-test("posts lists user-scoped status groups and clamps pagination", async () => {
+test("posts lists the user's posts and clamps pagination", async () => {
   const h = ready();
   const rows = [
     { id: "1", status: "PENDING", isScheduled: true },
@@ -197,13 +192,7 @@ test("posts lists user-scoped status groups and clamps pagination", async () => 
   ];
   h.db.post.findMany.mockResolvedValue(rows);
   const response = await h.request("/post?limit=200&offset=-10");
-  expect(await response.json()).toEqual({
-    ScheduledPosts: [rows[0]],
-    PendingPosts: [rows[0]],
-    SuccessPosts: [rows[1]],
-    FailedPosts: [rows[2]],
-    DraftPosts: [rows[3]],
-  });
+  expect(await response.json()).toEqual({ posts: rows });
   expect(h.db.post.findMany.mock.calls[0]![0]).toMatchObject({
     where: { userId: "user-1" },
     take: 50,
@@ -684,77 +673,6 @@ test("posts edit and cancel accept drafts but drafts cannot be rescheduled", asy
     200
   );
   expect(h.CROSSPOSTHUB_QUEUE.send).not.toHaveBeenCalled();
-});
-
-function drafted(overrides: Record<string, unknown> = {}) {
-  return editing(
-    scheduled({
-      status: "DRAFT",
-      isScheduled: false,
-      scheduledFor: null,
-      ...overrides,
-    })
-  );
-}
-
-test("posts publish returns 404 and 409 unless the post is the user's draft", async () => {
-  const h = editing(null);
-  expect(
-    (await h.request("/post/post-1/publish", json({}))).status
-  ).toBe(404);
-  h.db.post.findFirst.mockResolvedValue(scheduled());
-  expect(
-    (await h.request("/post/post-1/publish", json({}))).status
-  ).toBe(409);
-  expect(h.CROSSPOSTHUB_QUEUE.send).not.toHaveBeenCalled();
-});
-
-test("posts publishing a draft checks content rules and quota", async () => {
-  const h = drafted({ text: "x".repeat(281) });
-  expect(
-    (await h.request("/post/post-1/publish", json({}))).status
-  ).toBe(400);
-  h.db.post.findFirst.mockResolvedValue(
-    scheduled({ status: "DRAFT", isScheduled: false, scheduledFor: null })
-  );
-  h.db.post.count.mockResolvedValueOnce(25).mockResolvedValueOnce(0);
-  expect(
-    (await h.request("/post/post-1/publish", json({}))).status
-  ).toBe(403);
-  expect(h.db.post.updateMany).not.toHaveBeenCalled();
-  expect(h.CROSSPOSTHUB_QUEUE.send).not.toHaveBeenCalled();
-});
-
-test("posts publishing a draft queues it now or at the chosen time", async () => {
-  const h = drafted();
-  expect(
-    (await h.request("/post/post-1/publish", json({}))).status
-  ).toBe(200);
-  const now = h.db.post.updateMany.mock.calls[0]![0];
-  expect(now.where).toEqual({ id: "post-1", userId: "user-1", status: "DRAFT" });
-  expect(now.data).toMatchObject({
-    status: "PENDING",
-    isScheduled: false,
-    scheduledFor: null,
-  });
-  expect(now.data.createdAt).toBeInstanceOf(Date);
-  expect(h.CROSSPOSTHUB_QUEUE.send.mock.calls[0]).toEqual([
-    expect.objectContaining({ postId: "post-1", jobId: now.data.jobId }),
-    undefined,
-  ]);
-
-  const scheduledAt = new Date(Date.now() + 86_400_000).toISOString();
-  expect(
-    (await h.request("/post/post-1/publish", json({ scheduledAt }))).status
-  ).toBe(200);
-  const later = h.db.post.updateMany.mock.calls[1]![0].data;
-  expect(later).toMatchObject({
-    isScheduled: true,
-    scheduledFor: new Date(scheduledAt),
-  });
-  expect(h.CROSSPOSTHUB_QUEUE.send.mock.calls[1]![1]).toEqual({
-    delaySeconds: 43_200,
-  });
 });
 
 function queueing() {

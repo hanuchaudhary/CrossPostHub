@@ -46,7 +46,6 @@ app.get("/transactions", async (c) => {
       ...window(page),
       select: {
         id: true,
-        paymentId: true,
         amount: true,
         refundedAmount: true,
         currency: true,

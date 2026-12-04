@@ -1,10 +1,11 @@
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import { z } from "zod";
 
 import {
   contentProblem,
   MAX_SCHEDULE_DAYS,
   type Platform,
+  PLATFORM_RULES,
   PLATFORMS,
 } from "@repo/shared/platforms";
 import { exceedsPostLimits } from "@repo/shared/pricing";
@@ -199,12 +200,7 @@ app.post("", async (c) => {
           status: "DRAFT",
         },
       });
-      results.push({
-        provider,
-        jobId: post.id,
-        status: "draft",
-        scheduledFor: null,
-      });
+      results.push({ provider, jobId: post.id });
     }
     return c.json({ results });
   }
@@ -299,15 +295,10 @@ app.post("", async (c) => {
       data: {
         userId: user.id,
         type: "POST_STATUS_PROCESSING",
-        message: `Processing post for ${provider}`,
+        message: `Processing post for ${PLATFORM_RULES[provider].name}`,
       },
     });
-    results.push({
-      provider,
-      jobId: post.id,
-      status: "queued",
-      scheduledFor: at || null,
-    });
+    results.push({ provider, jobId: post.id });
   }
   return c.json({ results });
 });
@@ -422,75 +413,6 @@ app.delete("/:id", async (c) => {
   return c.json({ message: "Post cancelled" });
 });
 
-app.post("/:id/publish", async (c) => {
-  const user = requireUser(c);
-  if (!user) return c.json({ error: "Unauthorized" }, 401);
-  const { scheduledAt } = z
-    .object({ scheduledAt: z.string().optional() })
-    .parse(await c.req.json().catch(() => ({})));
-  const db = dbFor(c);
-  const post = await db.post.findFirst({
-    where: { id: c.req.param("id"), userId: user.id },
-  });
-  if (!post) return c.json({ error: "Post not found" }, 404);
-  const provider = PLATFORMS.find((id) => id === post.provider);
-  const notDraft = { error: "Only drafts can be published this way" };
-  if (post.status !== "DRAFT" || !provider) return c.json(notDraft, 409);
-  const scheduleError = scheduledAt ? scheduleProblem(scheduledAt) : undefined;
-  if (scheduleError) return c.json({ error: scheduleError }, 400);
-  const off = await turnedOff(db, [provider]);
-  if (off) return c.json({ error: off }, 409);
-  const text = post.text ?? "";
-  const mediaKeys = (post.mediaKeys as string[] | null) ?? [];
-  const problem = await postContentProblem(c.env, user.id, provider, {
-    text,
-    mediaKeys,
-  });
-  if (problem) return c.json({ error: problem }, 400);
-  if (await exceedsQuota(db, user.id, 1, Boolean(scheduledAt)))
-    return c.json({ error: LIMIT_REACHED }, 403);
-  const jobId = crypto.randomUUID();
-  const { count } = await db.post.updateMany({
-    where: { id: post.id, userId: user.id, status: "DRAFT" },
-    data: {
-      status: "PENDING",
-      isScheduled: Boolean(scheduledAt),
-      scheduledFor: scheduledAt ? new Date(scheduledAt) : null,
-      jobId,
-      createdAt: new Date(),
-    },
-  });
-  if (!count) return c.json(notDraft, 409);
-  const job: PostJob = {
-    provider,
-    postText: text,
-    mediaKeys,
-    userId: user.id,
-    postId: post.id,
-    scheduledFor: scheduledAt,
-    jobId,
-  };
-  const delaySeconds = scheduledAt ? queueDelay(scheduledAt) : 0;
-  try {
-    await c.env.CROSSPOSTHUB_QUEUE.send(
-      job,
-      delaySeconds ? { delaySeconds } : undefined
-    );
-  } catch (error) {
-    await db.post.updateMany({
-      where: { id: post.id, userId: user.id, jobId },
-      data: { status: "DRAFT", isScheduled: false, scheduledFor: null },
-    });
-    throw error;
-  }
-  return c.json({
-    provider,
-    jobId: post.id,
-    status: "queued",
-    scheduledFor: scheduledAt ?? null,
-  });
-});
-
 app.post("/:id/retry", async (c) => {
   const user = requireUser(c);
   if (!user) return c.json({ error: "Unauthorized" }, 401);
@@ -506,7 +428,7 @@ app.post("/:id/retry", async (c) => {
   if (off) return c.json({ error: off }, 409);
   if (!(await requeuePost(db, c.env, post, provider)))
     return c.json(notFailed, 409);
-  return c.json({ provider, jobId: post.id, status: "queued" });
+  return c.json({ success: true });
 });
 
 app.get("", async (c) => {
@@ -523,14 +445,20 @@ app.get("", async (c) => {
     orderBy: { createdAt: "desc" },
     take,
     skip,
+    select: {
+      id: true,
+      text: true,
+      provider: true,
+      status: true,
+      isScheduled: true,
+      scheduledFor: true,
+      createdAt: true,
+      mediaKeys: true,
+      groupId: true,
+      connectionId: true,
+    },
   });
-  return c.json({
-    ScheduledPosts: posts.filter((post) => post.isScheduled),
-    PendingPosts: posts.filter((post) => post.status === "PENDING"),
-    FailedPosts: posts.filter((post) => post.status === "FAILED"),
-    SuccessPosts: posts.filter((post) => post.status === "SUCCESS"),
-    DraftPosts: posts.filter((post) => post.status === "DRAFT"),
-  });
+  return c.json({ posts });
 });
 
 export default app;

@@ -21,6 +21,13 @@ test("notifications lists the latest 50 for the current user", async () => {
     where: { userId: "user-1" },
     orderBy: { createdAt: "desc" },
     take: 50,
+    select: {
+      id: true,
+      type: true,
+      message: true,
+      read: true,
+      createdAt: true,
+    },
   });
 });
 test("notifications marks a single owned notification as read", async () => {

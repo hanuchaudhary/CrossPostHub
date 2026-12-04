@@ -30,7 +30,6 @@ import {
   getAllPosts,
   getBillingUsage,
   getNotifications,
-  getOverview,
   getSlots,
   getSubscription,
 } from "./api";
@@ -44,7 +43,6 @@ export const queryClient = new QueryClient({
 export const queryKeys = {
   posts: ["posts"] as const,
   accounts: ["accounts"] as const,
-  overview: ["overview"] as const,
   notifications: ["notifications"] as const,
   subscription: ["subscription"] as const,
   billingUsage: ["billingUsage"] as const,
@@ -74,8 +72,6 @@ export const queries = {
     }),
   accounts: () =>
     queryOptions({ queryKey: queryKeys.accounts, queryFn: getAccounts }),
-  overview: () =>
-    queryOptions({ queryKey: queryKeys.overview, queryFn: getOverview }),
   notifications: () =>
     queryOptions({
       queryKey: queryKeys.notifications,
@@ -165,15 +161,11 @@ export const queries = {
 };
 export const mutationKeys = {
   createPost: ["createPost"],
-  profile: ["profile"],
   password: ["password"],
-  disconnect: ["disconnect"],
-  notificationsRead: ["notifications", "read"],
 };
 export const refreshPosts = () =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.posts }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.overview }),
     queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
     queryClient.invalidateQueries({ queryKey: queryKeys.billingUsage }),
   ]);

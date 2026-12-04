@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 
+import { ADMIN_PLAN } from "@repo/shared/pricing";
+
 import { usageFor } from "../../lib/plan";
 import { PostService } from "../../modules/post/service";
 import { type AppContext, type AppEnv, dbFor, requireUser } from "../shared";
@@ -17,7 +19,6 @@ const summary = {
   email: true,
   image: true,
   role: true,
-  emailVerified: true,
   banned: true,
   createdAt: true,
 } as const;
@@ -60,6 +61,7 @@ app.get("/", async (c) => {
       : plan
         ? { subscriptions: { some: { status: "active", planId: plan } } }
         : {}),
+    ...(plan ? { NOT: { role: "ADMIN" as const } } : {}),
   };
   const db = dbFor(c);
   const [rows, total] = await Promise.all([
@@ -83,7 +85,10 @@ app.get("/", async (c) => {
     users: rows.map(
       ({ subscriptions, socialConnections, _count, ...user }) => ({
         ...user,
-        planId: subscriptions[0]?.planId ?? "free",
+        planId:
+          user.role === "ADMIN"
+            ? ADMIN_PLAN.id
+            : (subscriptions[0]?.planId ?? "free"),
         providers: [...new Set(socialConnections.map((row) => row.provider))],
         posts: _count.posts,
       })
@@ -94,7 +99,12 @@ app.get("/", async (c) => {
 const findUser = (c: AppContext, id: string) =>
   dbFor(c).user.findUnique({
     where: { id },
-    select: { ...summary, bonusPosts: true, bonusScheduled: true },
+    select: {
+      ...summary,
+      emailVerified: true,
+      bonusPosts: true,
+      bonusScheduled: true,
+    },
   });
 
 const existing = createMiddleware<AppEnv>(async (c, next) => {

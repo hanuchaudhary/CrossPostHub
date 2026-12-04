@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { requireUser, type AppEnv } from "./shared";
-import type { Bindings } from "../types";
 
 const app = new Hono<AppEnv>();
 

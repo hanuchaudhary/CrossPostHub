@@ -97,7 +97,6 @@ app.get("/", async (c) => {
       text: post.text,
       provider: post.provider,
       status: post.status,
-      isScheduled: post.isScheduled,
       scheduledFor: post.scheduledFor,
       createdAt: post.createdAt,
       error: post.error,

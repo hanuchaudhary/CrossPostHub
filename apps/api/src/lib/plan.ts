@@ -51,7 +51,6 @@ export async function usageFor(db: PrismaClient, userId: string) {
     limit === null ? null : limit + bonus;
   return {
     planId: plan.id,
-    periodStart,
     resetsAt,
     posts: {
       used: posts,

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 
-import { Bin } from "@keyline-icons/react/duotone";
 import { IconX } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";

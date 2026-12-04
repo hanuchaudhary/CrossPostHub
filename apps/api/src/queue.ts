@@ -1,4 +1,3 @@
-import type { PrismaClient } from "../generated/prisma/client";
 import {
   BlueskyProvider,
   CrossPostHub,
@@ -13,10 +12,13 @@ import {
   TikTokProvider,
   TwitterProvider,
 } from "@repo/post";
+import { PLATFORM_RULES } from "@repo/shared/platforms";
+
+import type { PrismaClient } from "../generated/prisma/client";
 import { getDb } from "./lib/db";
 import { turnedOff } from "./lib/platforms";
-import { pinterestApi } from "./modules/post/providers";
 import { getPublishingAccount } from "./lib/publishing-account";
+import { pinterestApi } from "./modules/post/providers";
 import type { Bindings, PostJob } from "./types";
 
 let hub: CrossPostHub | undefined;
@@ -126,7 +128,7 @@ async function processPost(db: PrismaClient, env: Bindings, job: PostJob) {
       data: {
         userId: job.userId,
         type: "POST_STATUS_SUCCESS",
-        message: `Your post has been published on ${job.provider}.`,
+        message: `Your post has been published on ${PLATFORM_RULES[job.provider].name}.`,
       },
     }),
   ]);
@@ -137,7 +139,6 @@ export async function consumePosts(
   env: Bindings
 ) {
   const db = getDb(env.DB);
-  // Bound concurrent chunk/base64 buffers within the Worker's memory budget.
   for (let offset = 0; offset < batch.messages.length; offset += 2) {
     await Promise.all(
       batch.messages.slice(offset, offset + 2).map(async (message) => {
@@ -176,7 +177,7 @@ export async function consumePosts(
               data: {
                 userId: message.body.userId,
                 type: "POST_STATUS_FAILED",
-                message: `Your post failed to publish on ${message.body.provider}.`,
+                message: `Your post failed to publish on ${PLATFORM_RULES[message.body.provider].name}.`,
               },
             }),
           ]);

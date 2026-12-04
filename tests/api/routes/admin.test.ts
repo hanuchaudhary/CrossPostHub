@@ -101,6 +101,27 @@ test("user list filters and returns no secrets", async () => {
   expect(Object.keys(query.select)).not.toContain("sessions");
 });
 
+test("user list shows admins on the admin plan, outside plan filters", async () => {
+  const h = asAdmin();
+  h.db.user.findMany.mockResolvedValue([
+    {
+      id: "user-1",
+      role: "ADMIN",
+      subscriptions: [],
+      socialConnections: [],
+      _count: { posts: 0 },
+    },
+  ]);
+  h.db.user.count.mockResolvedValue(1);
+  const response = await h.request("/admin/users?plan=free");
+  expect(
+    ((await response.json()) as { users: { planId: string }[] }).users[0]!.planId
+  ).toBe("admin");
+  expect(h.db.user.findMany.mock.calls[0]![0].where.NOT).toEqual({
+    role: "ADMIN",
+  });
+});
+
 test("an admin cannot ban, delete, demote or log out themselves", async () => {
   const h = asAdmin();
   for (const [path, init] of [

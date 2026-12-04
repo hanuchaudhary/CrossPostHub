@@ -22,7 +22,6 @@ export type Channel = {
   iconClassName?: string;
   locked: boolean;
 };
-export type ChannelStatus = "locked" | "connected" | "disconnected";
 export type ChannelIconProps = {
   channel: Channel;
   connected?: boolean;
@@ -77,13 +76,6 @@ export type Post = {
   groupId?: string | null;
   connectionId?: string | null;
 };
-export type PostGroups = {
-  ScheduledPosts: Post[];
-  PendingPosts: Post[];
-  FailedPosts: Post[];
-  SuccessPosts: Post[];
-  DraftPosts: Post[];
-};
 export type PostInput = {
   text: string;
   providers: Platform[];
@@ -97,20 +89,12 @@ export type PostInput = {
   >;
 };
 export type UploadResponse = { url: string; key: string };
-export type MonthlyData = {
-  month: string;
-  twitter: number;
-  linkedin: number;
-  instagram: number;
-};
-export type OverviewResponse = { monthlyData: MonthlyData[] };
 export type AdminUser = {
   id: string;
   name: string;
   email: string;
   image: string | null;
   role: "USER" | "ADMIN";
-  emailVerified: boolean;
   banned: boolean | null;
   createdAt: string;
 };
@@ -131,7 +115,11 @@ export type AdminUserList = {
   })[];
 };
 export type AdminUserDetail = {
-  user: AdminUser & { bonusPosts: number; bonusScheduled: number };
+  user: AdminUser & {
+    emailVerified: boolean;
+    bonusPosts: number;
+    bonusScheduled: number;
+  };
   self: boolean;
   paysThroughDodo: boolean;
   usage: BillingUsage;
@@ -186,7 +174,6 @@ export type AdminPostList = {
     text: string | null;
     provider: string | null;
     status: string;
-    isScheduled: boolean;
     scheduledFor: string | null;
     createdAt: string;
     error: string | null;
@@ -245,7 +232,6 @@ export type AdminBillingFilters = {
 type AdminPage<T> = { total: number; pageSize: number; rows: T[] };
 export type AdminTransactions = AdminPage<{
   id: string;
-  paymentId: string | null;
   amount: number | null;
   refundedAmount: number | null;
   currency: string | null;
@@ -284,7 +270,7 @@ export type AdminContact = AdminPage<{
   message: string;
   resolved: boolean;
   createdAt: string;
-}> & { open: number };
+}>;
 export type ContactInput = { name: string; email: string; message: string };
 export type AdminOverview = {
   users: number;
@@ -318,7 +304,6 @@ export type SubscriptionResponse = {
 };
 export type BillingUsage = {
   planId: string;
-  periodStart: string;
   resetsAt: string;
   posts: { used: number; limit: number | null };
   scheduled: { used: number; limit: number | null };
@@ -334,7 +319,6 @@ export type PasswordChangeInput = {
   currentPassword: string;
   newPassword: string;
 };
-export type DisconnectAccountInput = { id: string };
 export type Theme = "dark" | "light" | "system";
 export type ThemeProviderProps = {
   children: ReactNode;
