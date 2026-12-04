@@ -101,6 +101,7 @@ export function Hero() {
             smoothing={1}
             speed={0.5}
             driftAngle={30}
+            className="md:opacity-100 opacity-50"
             hoverRadius={140}
             rippleSpeed={0.3}
             rippleThickness={0.1}
@@ -154,7 +155,7 @@ export function Hero() {
           </div>
         </div>
         <div className="absolute inset-0 mask-x-from-85%">
-          <div className="@container absolute -bottom-40 left-1/2 aspect-[433/882] w-60 -translate-x-1/2 md:left-auto md:right-45 md:w-90 md:translate-x-0">
+          <div className="@container absolute md:-bottom-40 -bottom-60 left-1/2 aspect-[433/882] w-60 -translate-x-1/2 md:left-auto md:right-45 md:w-90 md:translate-x-0">
             <BlurIn
               delay={0.5}
               y={0}
@@ -182,7 +183,7 @@ export function Hero() {
         </div>
         <div
           ref={cutout.phone}
-          className="absolute -bottom-30 md:left-auto md:translate-x-0 left-1/2 -translate-x-1/2 z-10 w-60 md:right-45 md:w-90 md:opacity-100"
+          className="absolute md:-bottom-30 -bottom-60 md:left-auto md:translate-x-0 left-1/2 -translate-x-1/2 z-10 w-60 md:right-45 md:w-90 md:opacity-100"
         >
           <BlurIn delay={0.2} y={96} duration={1.1}>
             <Iphone className="relative">

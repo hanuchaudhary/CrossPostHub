@@ -33,7 +33,7 @@ export function SocialArc() {
   return (
     <div
       key={burst.cycle}
-      className="pointer-events-none absolute bottom-40 left-1/2 z-50 size-14 -translate-x-1/2"
+      className="pointer-events-none absolute md:bottom-40 bottom-70 left-1/2 z-50 size-14 -translate-x-1/2"
       aria-hidden="true"
     >
       <img
