@@ -12,7 +12,6 @@ services:
     volumes:
       - postgres_data:/data
 
-
 volumes:
   postgres_data:
     driver: local
