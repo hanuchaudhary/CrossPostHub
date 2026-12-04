@@ -43,11 +43,13 @@ export function Collapse({ open, reveal = 'clip', from = 'above', solid = false,
   const [tall, setTall] = useState(false)
   const inner = useRef<HTMLDivElement>(null)
   const first = useRef(true)
-  // What it showed while open, held through the close (decided while
-  // rendering, so the first closing frame already shows it)
+  // What it showed while open, held through the close (kept after each open
+  // commit, so the first closing frame already shows it)
   const held = useRef<ReactNode>(children)
   const [released, setReleased] = useState(true)
-  if (open) held.current = children
+  useLayoutEffect(() => {
+    if (open) held.current = children
+  })
   useLayoutEffect(() => {
     const h = inner.current?.scrollHeight ?? 0
     if (h) setTall(h > 44)

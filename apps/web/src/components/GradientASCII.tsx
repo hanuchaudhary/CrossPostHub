@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type HTMLAttributes } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type HTMLAttributes } from 'react';
 
 export type GradientASCIIShape = 'horizon' | 'pinch' | 'rise' | 'eclipse';
 
@@ -490,65 +490,15 @@ const buildAtlas = (gl: WebGL2RenderingContext, characters: string, fontFamily: 
   return { texture, count: list.length, grid: [columns, rows] };
 };
 
-const GradientASCII = ({
-  colors = DEFAULT_COLORS,
-  shape = 'horizon',
-  characters = DEFAULT_CHARACTERS,
-  cellSize = 18,
-  density = 0.8,
-  glyphOpacity = 0.85,
-  glow = 0.2,
-  depthOfField = 0,
-  flicker = 0.2,
-  softness = 0.5,
-  scale = 1,
-  flow = 0.5,
-  speed = 1,
-  gradientOpacity = 0.9,
-  grain = 0.08,
-  variation = 0,
-  mouseInteraction = true,
-  scrambleRadius = 0.1,
-  clickEffect = 'wave',
-  intro = true,
-  lightMode = false,
-  fontFamily = DEFAULT_FONT,
-  dpr,
-  className = '',
-  style,
-  ...rest
-}: GradientASCIIProps) => {
+/** Owns the WebGL context: sets it up once, then reads the latest settings each frame. */
+function useGradientASCIIRenderer(settings: Settings) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
-  const palette = (Array.isArray(colors) && colors.length ? colors : DEFAULT_COLORS).slice(0, MAX_COLORS);
-  const settings: Settings = {
-    colors: palette.length > 1 ? palette : [palette[0], palette[0]],
-    shape: SHAPES[shape] ?? 0,
-    characters: characters || DEFAULT_CHARACTERS,
-    cellSize: clamp(cellSize, 6, 64),
-    density: clamp(density, 0, 1),
-    glyphOpacity: clamp(glyphOpacity, 0, 1),
-    glow: clamp(glow, 0, 2),
-    depthOfField: clamp(depthOfField, 0, 1),
-    flicker: clamp(flicker, 0, 1),
-    softness: clamp(softness, 0, 1),
-    scale: clamp(scale, 0.4, 2.5),
-    flow: clamp(flow, 0, 2),
-    speed: Math.max(0, speed),
-    gradientOpacity: clamp(gradientOpacity, 0, 1),
-    grain: clamp(grain, 0, 0.4),
-    variation: Math.max(0, variation),
-    mouseInteraction,
-    scrambleRadius: clamp(scrambleRadius, 0.02, 0.4),
-    clickEffect: CLICK_EFFECTS[clickEffect] ?? 1,
-    intro,
-    lightMode,
-    fontFamily: fontFamily || DEFAULT_FONT,
-    dpr
-  };
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  useLayoutEffect(() => {
+    settingsRef.current = settings;
+  });
 
   useEffect(() => {
     const container = containerRef.current;
@@ -900,6 +850,65 @@ const GradientASCII = ({
   useEffect(() => {
     wakeRef.current?.();
   });
+
+  return { containerRef, canvasRef };
+}
+
+const GradientASCII = ({
+  colors = DEFAULT_COLORS,
+  shape = 'horizon',
+  characters = DEFAULT_CHARACTERS,
+  cellSize = 18,
+  density = 0.8,
+  glyphOpacity = 0.85,
+  glow = 0.2,
+  depthOfField = 0,
+  flicker = 0.2,
+  softness = 0.5,
+  scale = 1,
+  flow = 0.5,
+  speed = 1,
+  gradientOpacity = 0.9,
+  grain = 0.08,
+  variation = 0,
+  mouseInteraction = true,
+  scrambleRadius = 0.1,
+  clickEffect = 'wave',
+  intro = true,
+  lightMode = false,
+  fontFamily = DEFAULT_FONT,
+  dpr,
+  className = '',
+  style,
+  ...rest
+}: GradientASCIIProps) => {
+  const palette = (Array.isArray(colors) && colors.length ? colors : DEFAULT_COLORS).slice(0, MAX_COLORS);
+  const settings: Settings = {
+    colors: palette.length > 1 ? palette : [palette[0], palette[0]],
+    shape: SHAPES[shape] ?? 0,
+    characters: characters || DEFAULT_CHARACTERS,
+    cellSize: clamp(cellSize, 6, 64),
+    density: clamp(density, 0, 1),
+    glyphOpacity: clamp(glyphOpacity, 0, 1),
+    glow: clamp(glow, 0, 2),
+    depthOfField: clamp(depthOfField, 0, 1),
+    flicker: clamp(flicker, 0, 1),
+    softness: clamp(softness, 0, 1),
+    scale: clamp(scale, 0.4, 2.5),
+    flow: clamp(flow, 0, 2),
+    speed: Math.max(0, speed),
+    gradientOpacity: clamp(gradientOpacity, 0, 1),
+    grain: clamp(grain, 0, 0.4),
+    variation: Math.max(0, variation),
+    mouseInteraction,
+    scrambleRadius: clamp(scrambleRadius, 0.02, 0.4),
+    clickEffect: CLICK_EFFECTS[clickEffect] ?? 1,
+    intro,
+    lightMode,
+    fontFamily: fontFamily || DEFAULT_FONT,
+    dpr
+  };
+  const { containerRef, canvasRef } = useGradientASCIIRenderer(settings);
 
   return (
     <div

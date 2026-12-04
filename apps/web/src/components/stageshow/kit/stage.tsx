@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import './stage.css'
-import { checkSeam, createAct, Stopped, type Script } from './act'
+import { createAct, type Script } from './act'
 import { Cursor, ripple as spawnRipple, type CursorKind, type CursorStyle } from './cursor'
 import { Keycaps, type Keys, type KeysAt } from './keys'
 import { LookContext, type Fidelity, type Layout, type Palette, type Theme } from './looks'
-import { EMPTY, nameOf, rectOf, sameRects, stageSpace, targetRectOf, thumb, type Point, type Rect, type Target } from './measure'
+import { nameOf, rectOf, thumb, type Point, type Rect, type Target } from './measure'
 import { StillContext, useReducedMotion } from './reduced-motion'
-import { clock } from './clock'
-import { clamp, easeInOutCubic, isDev, warn } from './util'
+import { useSettling, useStageFit, useTargetRects } from './stage-hooks'
+import { useStageLoop } from './stage-loop'
+import { clamp, easeInOutCubic, warn } from './util'
 
 // The stage: fits a design-size scene into its container, runs the script
 // while it is on screen, and draws the cursor and keycaps over the scene.
@@ -116,19 +117,17 @@ export function Stage<S extends object>({
   // Hover scripts can hold their ending without returning to the start.
   // On touch, play once rather than assuming the script has a loop seam.
   const play: Play = playProp === 'hover' && typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches ? 'once' : playProp
-  const [layout, setLayout] = useState<Layout>('wide')
+  const fitRef = useRef<HTMLDivElement>(null)
+  const { layout, grows, scale, inset } = useStageFit(fitRef, width, compact, fillProp)
   const layoutRef = useRef(layout)
-  layoutRef.current = layout
   // Where the cursor rests, for the layout showing
   const restAt = (): Target => {
     const at = cursor!.at
     return typeof at === 'object' && 'wide' in at ? at[layoutRef.current] : at
   }
-  const [grows, setGrows] = useState(false)
   const designW = layout === 'compact' && compact ? compact.width : width
   const designH = layout === 'compact' && compact ? compact.height : height
 
-  const fitRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const cursorRef = useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion()
@@ -136,10 +135,7 @@ export function Stage<S extends object>({
 
   const [state, setState] = useState<S>(() => (still && poster ? poster : initial))
   const stateRef = useRef(state)
-  stateRef.current = state
-  const [scale, setScale] = useState(1)
   const scaleRef = useRef(1)
-  scaleRef.current = scale
   // film.mjs can slow every stage down (--slow) and film any stage dark (--dark)
   const film = typeof window === 'undefined' ? {} : ((window as unknown as { __stageshow?: { slow?: number; theme?: Theme } }).__stageshow ?? {})
   const speed = speedProp / (film.slow ?? 1)
@@ -152,134 +148,30 @@ export function Stage<S extends object>({
     spawnRipple(root, at)
   }
   const kindRef = useRef(kind)
-  kindRef.current = kind
   const [keys, setKeys] = useState<Keys>({ id: 0, caps: [], show: false, down: false })
   const [lastKeys, setLastKeys] = useState<Keys | null>(null)
   const keysRef = useRef(keys)
-  keysRef.current = keys
+  // Scripts and observers read the latest values through these. Declared
+  // before the other effects, so they are current when those run.
+  useLayoutEffect(() => {
+    layoutRef.current = layout
+    stateRef.current = state
+    scaleRef.current = scale
+    kindRef.current = kind
+    keysRef.current = keys
+  })
   const pos = useRef<Point>({ x: 0, y: 0 })
   // The cursor's kind follows what's under it after every commit too, so a
   // hand doesn't linger when the link it was over slides away. Not mid-drag:
   // the drag owns the kind until release.
   const autoRef = useRef<((p: Point) => void) | null>(null)
-  const [inset, setInset] = useState(0)
   const autoUsed = useRef(false)
   const dragging = useRef(false)
   const hovered = useRef<Element | null>(null)
 
-  // Fit: pick the layout from the container width, then scale its design
-  // size into it.
-  useLayoutEffect(() => {
-    const fit = fitRef.current
-    if (!fit) return
-    const measure = () => {
-      const w = fit.clientWidth
-      // A host that sizes the stage by something other than the screen (a
-      // bento tile set by its row's height) marks a wrapper data-ss-wide to
-      // keep the wide design, scaled, rather than the phone-width one
-      const wide = !!fit.parentElement?.closest('[data-ss-wide]')
-      const next: Layout = compact && !wide && w < compact.below ? 'compact' : 'wide'
-      setLayout(next)
-      // fill (or a host wrapper marked data-ss-fill) lets the stage grow past its design size, within reason
-      const grow = fillProp || !!fit.parentElement?.closest('[data-ss-fill]')
-      setGrows(grow)
-      const dw = next === 'compact' ? compact!.width : width
-      const s = Math.min(grow ? 2 : 1, w / dw)
-      setScale(s)
-      // A design narrower than its box (a compact layout, or a stage that has
-      // stopped at its design size) sits in the middle of it, not at its left
-      setInset(Math.max(0, (w - dw * s) / 2))
-    }
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(fit)
-    // Hosts can switch layout/fill policy without changing this box's
-    // width. Observe only those attributes on its ancestors, not the scene.
-    const hosts = new MutationObserver(measure)
-    for (let host = fit.parentElement; host; host = host.parentElement) {
-      hosts.observe(host, { attributes: true, attributeFilter: ['data-ss-wide', 'data-ss-fill'] })
-    }
-    return () => {
-      ro.disconnect()
-      hosts.disconnect()
-    }
-  }, [width, compact?.below, compact?.width, fillProp]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { rectFor, remeasure } = useTargetRects(rootRef, scaleRef)
 
-  // Rects of every data-target, in stage pixels, refreshed after each commit.
-  const [rects, setRects] = useState<Record<string, Rect>>({})
-  const measureAll = useCallback(() => {
-    const root = rootRef.current
-    if (!root) return {}
-    const out: Record<string, Rect> = {}
-    const targets = root.querySelectorAll<HTMLElement>('[data-target]')
-    if (!targets.length) return out
-    const space = stageSpace(root, scaleRef.current)
-    targets.forEach((el) => {
-      out[el.dataset.target!] = targetRectOf(root, el, scaleRef.current, space)
-    })
-    return out
-  }, [])
-  // Something placed from rect() can itself be a target, and the two can
-  // chase each other. Allow a few passes per frame, then wait for the next.
-  const passes = useRef({ n: 0, frame: 0, owed: false })
-  const remeasure = useCallback(() => {
-    const p = passes.current
-    if (!p.frame)
-      p.frame = clock.layoutRaf(() => {
-        p.n = 0
-        p.frame = 0
-        if (!p.owed) return
-        p.owed = false
-        const next = measureAll()
-        setRects((prev) => (sameRects(prev, next) ? prev : next))
-      })
-    if (p.n >= 4) {
-      p.owed = true
-      return
-    }
-    p.n++
-    const next = measureAll()
-    setRects((prev) => (sameRects(prev, next) ? prev : next))
-  }, [measureAll])
-  useLayoutEffect(remeasure)
-  useLayoutEffect(() => () => {
-    clock.cancelLayoutRaf(passes.current.frame)
-    passes.current = { n: 0, frame: 0, owed: false }
-  }, [])
-  // Things that slide or scale into place move after the commit that started
-  // them, so measure again once they settle.
-  useEffect(() => {
-    const root = rootRef.current
-    if (!root) return
-    root.addEventListener('transitionend', remeasure)
-    root.addEventListener('animationend', remeasure)
-    return () => {
-      root.removeEventListener('transitionend', remeasure)
-      root.removeEventListener('animationend', remeasure)
-    }
-  }, [remeasure])
-  const rectFor = useCallback((name: string) => rects[name] ?? EMPTY, [rects])
-
-  // Placing: until the first measurements (after fonts load) have painted,
-  // and again after a wide/compact switch, nothing transitions. Otherwise
-  // anything placed from rect() would visibly travel from 0,0 into place.
-  const [settling, setSettling] = useState(true)
-  useLayoutEffect(() => {
-    setSettling(true)
-    let live = true
-    let frame = 0
-    const release = () => {
-      frame = clock.layoutRaf(() => {
-        frame = clock.layoutRaf(() => live && setSettling(false))
-      })
-    }
-    if (!document.fonts || document.fonts.status === 'loaded') release()
-    else document.fonts.ready.then(() => live && release())
-    return () => {
-      live = false
-      clock.cancelLayoutRaf(frame)
-    }
-  }, [layout])
+  const settling = useSettling(layout)
 
   // When the cursor last did something; while a script plays, a cursor that
   // has sat still for longer than `idle` fades out until its next move
@@ -343,14 +235,17 @@ export function Stage<S extends object>({
     resetFrame.current = 0
     rootRef.current?.removeAttribute('data-settling')
   }, [])
-  const reset = useCallback((glide = false) => {
-    cancelReset()
-    const id = glideId.current
-    dragging.current = false
+  const resetScene = useCallback(() => {
     setState(initial)
     setKind(cursor?.kind ?? 'pointer')
     setKeys((k) => ({ ...k, show: false, down: false }))
     setLastKeys(null)
+  }, [layout]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Clears what a run left on the DOM and walks the cursor back
+  const resetStage = useCallback((glide = false) => {
+    cancelReset()
+    const id = glideId.current
+    dragging.current = false
     rootRef.current?.querySelectorAll('[data-hover],[data-pressed]').forEach((el) => {
       el.removeAttribute('data-hover')
       el.removeAttribute('data-pressed')
@@ -406,164 +301,25 @@ export function Stage<S extends object>({
     [resolve, place, speed, layout], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
-  // Run the loop only while the stage is on screen and the tab is visible.
-  useEffect(() => {
-    const stage = rootRef.current!
-    if (still || !script) {
-      reset()
-      stage.removeAttribute('data-offscreen')
-      setState(poster ?? initial)
-      return cancelReset
-    }
-    // A changed script, layout or motion preference starts a fresh scene.
-    // Cleanup only releases resources; it never schedules another reset.
-    reset()
-    const root = fitRef.current!
-    let ctrl: AbortController | null = null
-    let onScreen = false
-    let hovering = false
-    let done = false
+  // A changed script, layout or motion preference starts a fresh scene
+  const [scene, setScene] = useState(() => ({ still, script, play, speed, layout }))
+  if (scene.still !== still || scene.script !== script || scene.play !== play || scene.speed !== speed || scene.layout !== layout) {
+    setScene({ still, script, play, speed, layout })
+    resetScene()
+  }
 
-    // Idle: a cursor waiting to start reads as a stuck one, so before its
-    // first move it steps out of the shot. Once it has acted, resting to
-    // watch the result is part of the story: only a long stillness fades it,
-    // and never while it holds a press or rests on what it hovers.
-    const idle = cursor?.idle ?? 4000
-    const LEAD = 1200
-    let idleTimer = 0
-    let revealTimer = 0
-    const watchIdle = () => {
-      window.clearInterval(idleTimer)
-      if (!cursor || idle === false) return
-      active.current = performance.now()
-      idleTimer = window.setInterval(() => {
-        const el = cursorRef.current
-        if (!el) return
-        const now = performance.now()
-        if (!moved.current) {
-          // Later loops know when it moves and handle it in beginLoop
-          if (firstMove.current === null && now - active.current > LEAD) el.setAttribute('data-idle', '')
-          return
-        }
-        if (el.hasAttribute('data-pressed') || rootRef.current?.querySelector('[data-hover]')) active.current = now
-        else if (now - active.current > idle) el.setAttribute('data-idle', '')
-      }, 150)
-    }
-    const beginLoop = () => {
-      loopAt.current = performance.now()
-      moved.current = false
-      window.clearTimeout(revealTimer)
-      const el = cursorRef.current
-      const wait = firstMove.current
-      if (idle === false || !el || wait === null || wait <= LEAD) return
-      // A long opening wait: out now, back in just before the first move
-      el.setAttribute('data-idle', '')
-      revealTimer = window.setTimeout(() => el.removeAttribute('data-idle'), wait - 400)
-    }
-    const unwatchIdle = () => {
-      window.clearInterval(idleTimer)
-      window.clearTimeout(revealTimer)
-      loopAt.current = 0
-      cursorRef.current?.removeAttribute('data-idle')
-    }
-    const finishIdle = () => {
-      window.clearInterval(idleTimer)
-      window.clearTimeout(revealTimer)
-      // A completed once scene cannot move again. Keep a hovered/pressed
-      // cursor visible, or finish its existing idle delay with one timeout.
-      // There is no reason to poll the held ending forever.
-      const el = cursorRef.current
-      const held = () => el?.hasAttribute('data-pressed') || stage.querySelector('[data-hover]')
-      if (!cursor || idle === false || !el || el.hasAttribute('data-idle') || held()) return
-      const delay = (moved.current ? idle : LEAD) - (performance.now() - active.current)
-      revealTimer = window.setTimeout(() => {
-        if (!held()) el.setAttribute('data-idle', '')
-      }, Math.max(0, delay))
-    }
-
-    const start = () => {
-      if (ctrl || done || !onScreen || document.hidden) return
-      if (play === 'hover' && !hovering) return
-      cancelReset()
-      if (cursor) place(resolve(restAt()))
-      ctrl = new AbortController()
-      const signal = ctrl.signal
-      watchIdle()
-      const act = makeAct(signal)
-      ;(async () => {
-        do {
-          beginLoop()
-          try {
-            await script(act)
-          } catch (e) {
-            if (e instanceof Stopped) return
-            // A real error in the script: report it once and stand the stage
-            // down, so a later start() can run it again
-            console.error('[stageshow] script error', e)
-            ctrl = null
-            unwatchIdle()
-            return
-          }
-          if (play === 'loop' && isDev()) checkSeam(stateRef.current, initial, pos.current, cursor ? resolve(restAt()) : null)
-        } while (play === 'loop' && !signal.aborted)
-        // Once holds its end state for good; hover holds it until the pointer leaves.
-        if (play === 'once' && !signal.aborted) {
-          done = true
-          finishIdle()
-        }
-      })()
-    }
-    const stop = (glide = false) => {
-      unwatchIdle()
-      if (!ctrl) return
-      ctrl.abort()
-      ctrl = null
-      if (!done) reset(glide)
-    }
-
-    const markOffscreen = () => stage.toggleAttribute('data-offscreen', !onScreen || document.hidden)
-    markOffscreen()
-    const io = new IntersectionObserver(([entry]) => {
-      onScreen = entry.isIntersecting
-      // Off screen its CSS animations pause too, so nothing runs out of view
-      markOffscreen()
-      onScreen ? start() : stop()
-    })
-    io.observe(root)
-    const onVisibility = () => {
-      markOffscreen()
-      document.hidden ? stop() : start()
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    const enter = () => {
-      hovering = true
-      start()
-    }
-    const leave = () => {
-      hovering = false
-      stop(true)
-    }
-    if (play === 'hover') {
-      root.addEventListener('pointerenter', enter)
-      root.addEventListener('pointerleave', leave)
-    }
-    return () => {
-      io.disconnect()
-      document.removeEventListener('visibilitychange', onVisibility)
-      root.removeEventListener('pointerenter', enter)
-      root.removeEventListener('pointerleave', leave)
-      unwatchIdle()
-      ctrl?.abort()
-      ctrl = null
-      autoRef.current = null
-      cancelReset()
-    }
-  }, [still, script, makeAct, play, layout]) // eslint-disable-line react-hooks/exhaustive-deps
+  useStageLoop({
+    still, script, makeAct, play, layout, initial, cursor,
+    rootRef, fitRef, cursorRef, pos, stateRef, autoRef, active, loopAt, moved, firstMove,
+    resetScene, resetStage, cancelReset, resolve, place, restAt,
+  })
 
   useLayoutEffect(() => {
     if (cursor && !still && !dragging.current) autoRef.current?.(pos.current)
   }, [state]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const shownState = still ? (poster ?? initial) : state
+  const shownKind = still ? (cursor?.kind ?? 'pointer') : kind
   const look = useMemo(() => ({ theme, palette, fidelity, layout }), [theme, palette, fidelity, layout])
   const showCursor = cursor && (!script || !still || cursor.still)
 
@@ -602,10 +358,10 @@ export function Stage<S extends object>({
           />
         )}
         <StillContext.Provider value={still}>
-          <LookContext.Provider value={look}>{children(state, rectFor, layout)}</LookContext.Provider>
+          <LookContext.Provider value={look}>{children(shownState, rectFor, layout)}</LookContext.Provider>
         </StillContext.Provider>
         {script && <Keycaps rows={[lastKeys, keys]} at={typeof keysAt === 'string' ? keysAt : keysAt[layout]} />}
-        {showCursor && <Cursor cursorRef={cursorRef} style={cursor!.style} kind={kind} />}
+        {showCursor && <Cursor cursorRef={cursorRef} style={cursor!.style} kind={shownKind} />}
       </div>
     </div>
   )

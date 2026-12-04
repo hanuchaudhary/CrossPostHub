@@ -305,7 +305,7 @@ function PostCard({ post }: { post: Post }) {
         <span className={cn("text-xs", status.tone)}>{status.label}</span>
       </div>
       {post.text && (
-        <p className="line-clamp-4 text-sm leading-relaxed break-words whitespace-pre-wrap">
+        <p dir="auto" className="line-clamp-4 text-sm leading-relaxed break-words whitespace-pre-wrap">
           {post.text}
         </p>
       )}

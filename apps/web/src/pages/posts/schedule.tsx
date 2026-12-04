@@ -249,6 +249,11 @@ export default function SchedulePage() {
                             )}
                           />
                         ))}
+                        {entries.length > 4 && (
+                          <span className="text-[10px] text-muted-foreground tabular-nums">
+                            +{entries.length - 4}
+                          </span>
+                        )}
                       </span>
                       <span className="hidden min-h-0 flex-col gap-0.5 md:flex">
                         {entries.slice(0, VISIBLE_CHIPS).map(({ post, at }) => (
@@ -276,7 +281,7 @@ export default function SchedulePage() {
                               />
                             )}
                             <span className="tabular-nums">{timeOf(at)}</span>
-                            <span className="truncate">
+                            <span dir="auto" className="truncate">
                               {post.text || "Media post"}
                             </span>
                           </span>

@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "deploy": "vite build && wrangler deploy"
+    "deploy": "vite build && wrangler deploy",
+    "doctor": "npx react-doctor@latest"
   },
   "dependencies": {
     "@animate-ui/react": "^2.4.1",

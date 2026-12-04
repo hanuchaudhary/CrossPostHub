@@ -105,10 +105,12 @@ function AccountRow({
 }) {
   const reauth = connection.status === "NEEDS_REAUTH";
   return (
-    <div className="flex items-center gap-3 px-3 py-2.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
       <AccountAvatar connection={connection} className="size-9" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate txt text-sm font-medium">{connection.name}</p>
+      <div className="min-w-0 flex-1 basis-32">
+        <p dir="auto" className="truncate txt text-left text-sm font-medium">
+          {connection.name}
+        </p>
         <p
           className={cn(
             "text-xs txt",
@@ -118,17 +120,19 @@ function AccountRow({
           {reauth ? "Access expired. Reconnect to keep posting." : "Connected"}
         </p>
       </div>
-      {reauth &&
-        (locked ? (
-          <UpgradeButton label="Upgrade to reconnect" />
-        ) : (
-          <Button size="sm" onClick={onReconnect} disabled={busy}>
-            Reconnect
-          </Button>
-        ))}
-      <Button size="sm" variant="ghost" onClick={onDisconnect} disabled={busy}>
-        Disconnect
-      </Button>
+      <div className="ml-auto flex shrink-0 items-center gap-3">
+        {reauth &&
+          (locked ? (
+            <UpgradeButton label="Upgrade to reconnect" />
+          ) : (
+            <Button size="sm" onClick={onReconnect} disabled={busy}>
+              Reconnect
+            </Button>
+          ))}
+        <Button size="sm" variant="ghost" onClick={onDisconnect} disabled={busy}>
+          Disconnect
+        </Button>
+      </div>
     </div>
   );
 }

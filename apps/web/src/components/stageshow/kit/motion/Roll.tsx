@@ -61,9 +61,10 @@ function RollNow({
     const scale = height > 0 ? mid.current.getBoundingClientRect().height / height : 1
     return root.current.getBoundingClientRect().width / (scale || 1)
   }
-  const [side, setSide] = useState<'start' | 'end'>(align ?? 'start')
+  const [foundSide, setFoundSide] = useState<'start' | 'end'>('start')
+  const side = align ?? foundSide
   useLayoutEffect(() => {
-    if (align) return setSide(align)
+    if (align) return
     const el = root.current
     if (!el?.parentElement) return
     // Look through wrappers that only hold the roll (a <b>, a value span):
@@ -87,7 +88,7 @@ function RollNow({
     const end =
       /right|end/.test(getComputedStyle(el).textAlign) ||
       (flex && box === parent.lastElementChild && (/space-between|flex-end|^end/.test(p.justifyContent) || pushed()))
-    setSide(end ? 'end' : 'start')
+    setFoundSide(end ? 'end' : 'start')
   }, [align])
   useEffect(() => {
     if (reduced) {

@@ -41,7 +41,7 @@ export function BillingDetails() {
                   ? "Your subscription"
                   : "Your current plan"}
               </p>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <h2
                   id="billing-heading"
                   className="text-3xl font-light tracking-tight"
@@ -49,7 +49,9 @@ export function BillingDetails() {
                   {plan.title}
                 </h2>
                 <Badge variant="secondary">
-                  {paid ? subscription.data.status : "Free forever"}
+                  {paid
+                    ? subscription.data.status.replaceAll("_", " ")
+                    : "Free forever"}
                 </Badge>
               </div>
               <p className="mt-3 subheading text-sm! text-muted-foreground">

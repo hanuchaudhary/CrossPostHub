@@ -1,4 +1,5 @@
 import {
+  type ComponentProps,
   createContext,
   type ReactNode,
   useCallback,
@@ -154,6 +155,247 @@ async function waitForPublish(ids: string[]) {
   throw new Error("Still posting. Check All posts in a minute.");
 }
 
+type Uploads = ReturnType<typeof useMediaUploads>;
+
+/** The create-post request, its checks, and the toast that follows it. */
+function usePublish({
+  providers,
+  targets,
+  shared,
+  contentFor,
+  uploads,
+  scheduling,
+  scheduleValid,
+  when,
+  close,
+}: {
+  providers: Platform[];
+  targets: { name: string }[];
+  shared: Content;
+  contentFor: (id: Platform) => Content;
+  uploads: Uploads;
+  scheduling: boolean;
+  scheduleValid: boolean;
+  when: string;
+  close: () => void;
+}) {
+  const mutation = useMutation({
+    mutationKey: mutationKeys.createPost,
+    mutationFn: async () => {
+      if (!providers.length) throw new Error("Choose an account to post to.");
+      if (scheduling && !scheduleValid)
+        throw new Error("Choose a date and time in the future.");
+      for (const id of providers) {
+        const content = contentFor(id);
+        if (!content.text.trim() && !content.files.length)
+          throw new Error(`Add text or media for ${getChannel(id)?.name}.`);
+        if (content.text.length > LIMITS[id])
+          throw new Error(`Your ${getChannel(id)?.name} caption is too long.`);
+        const mediaError = validatePlatformMedia(id, content.files);
+        if (mediaError) throw new Error(mediaError);
+      }
+      const [posts, subscription] = await Promise.all([
+        queryClient.fetchQuery({ ...queries.posts(), staleTime: 0 }),
+        queryClient.fetchQuery({ ...queries.subscription(), staleTime: 0 }),
+      ]);
+      const monthStart = new Date();
+      monthStart.setUTCDate(1);
+      monthStart.setUTCHours(0, 0, 0, 0);
+      const monthly = posts.filter((p) => new Date(p.createdAt) >= monthStart);
+      if (
+        exceedsPostLimits(
+          getPlan(subscription.subscription?.planId),
+          monthly.length + providers.length,
+          scheduling
+            ? monthly.filter((p) => p.isScheduled).length + providers.length
+            : 0
+        )
+      )
+        throw new Error(
+          "Monthly post limit reached. Compare plans in Billing."
+        );
+      const filesToPublish = [
+        ...new Set(providers.flatMap((id) => contentFor(id).files)),
+      ];
+      const platformContent: PostInput["platformContent"] = {};
+      for (const id of providers) {
+        const content = contentFor(id);
+        platformContent[id] = {
+          text: content.text.trim(),
+          mediaKeys: uploads.keys(content.files),
+        };
+      }
+      uploads.retain(filesToPublish);
+      return createPost({
+        text: shared.text.trim(),
+        mediaKeys: [],
+        providers,
+        platformContent,
+        scheduleAt: scheduling ? new Date(when).toISOString() : undefined,
+      });
+    },
+    onSuccess: () => {
+      void refreshPosts();
+      close();
+    },
+  });
+
+  function publish() {
+    const where =
+      targets.length === 1 ? targets[0]!.name : `${targets.length} accounts`;
+    const later = scheduling;
+    const at = formatWhen(new Date(when).toISOString());
+    toast
+      .promise(
+        mutation
+          .mutateAsync()
+          .then((created: CreatedPosts) =>
+            later
+              ? undefined
+              : waitForPublish(created.results.map((item) => item.jobId))
+          ),
+        {
+          loading: later ? "Scheduling…" : `Posting to ${where}…`,
+          success: later
+            ? `Scheduled for ${at} on ${where}`
+            : `Posted to ${where}`,
+          error: (error) => errorMessage(error),
+        }
+      )
+      .catch(() => undefined);
+  }
+
+  return { mutation, publish };
+}
+
+/** Caption and media for everyone, or for one platform. */
+function CaptionEditor({
+  platform,
+  content,
+  providers,
+  uploads,
+  disabled,
+  onFocus,
+  onChange,
+}: {
+  platform?: Platform;
+  content: Content;
+  providers: Platform[];
+  uploads: Uploads;
+  disabled: boolean;
+  onFocus: () => void;
+  onChange: (content: Content) => void;
+}) {
+  const limits = platform ? [platform] : providers;
+  const limit = Math.min(...limits.map((id) => LIMITS[id]), 3000);
+  const id = `post-caption-${platform ?? "shared"}`;
+  const fields = (
+    <>
+      <Field
+        id={id}
+        label="Caption"
+        provider={platform ? providerOf(platform) : undefined}
+        counter={
+          <>
+            {limits.includes("instagram") && (
+              <Counter value={hashtags(content.text)} max={30} unit="tags" />
+            )}
+            <Counter value={content.text.length} max={limit} />
+          </>
+        }
+      >
+        <Textarea
+          id={id}
+          value={content.text}
+          placeholder={
+            platform
+              ? `Write your ${getChannel(platform)?.name} caption…`
+              : "What would you like to share?"
+          }
+          aria-invalid={content.text.length > limit}
+          onFocus={onFocus}
+          onChange={(event) =>
+            onChange({ ...content, text: event.target.value })
+          }
+          className="min-h-40 max-h-72 focus-visible:outline-0 focus-visible:ring-0"
+        />
+      </Field>
+      <MediaUpload
+        files={content.files}
+        platforms={limits}
+        uploads={uploads}
+        disabled={disabled}
+        onChange={(files) => onChange({ ...content, files })}
+      />
+    </>
+  );
+  return platform ? (
+    <Section
+      provider={providerOf(platform)}
+      note={NOTES[platform]}
+    >
+      {fields}
+    </Section>
+  ) : (
+    <Section
+      title="Your post"
+      icon={
+        <ProviderStack
+          size="lg"
+          providers={providers.map(providerOf)}
+          className="-space-x-1"
+        />
+      }
+      note="One caption and media for every account you picked."
+    >
+      {fields}
+    </Section>
+  );
+}
+
+function PreviewPanel({
+  providers,
+  platform,
+  content,
+  author,
+  onPlatformChange,
+}: {
+  providers: Platform[];
+  platform: Platform;
+  content: Content;
+  author: ComponentProps<typeof PostPreview>["author"];
+  onPlatformChange: (platform: Platform) => void;
+}) {
+  return (
+    <div className="space-y-3 border-t p-5 sm:p-6">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm txt text-muted-foreground">Preview</p>
+        {providers.length > 1 && (
+          <Segment
+            label="Preview platform"
+            value={platform}
+            options={providers.map((id) => ({
+              id,
+              label: getChannel(id)?.name.split(" ")[0] ?? id,
+            }))}
+            onChange={onPlatformChange}
+          />
+        )}
+      </div>
+      <PostPreview
+        key={platform}
+        platform={platform}
+        text={content.text}
+        files={content.files}
+        author={author}
+      />
+      <p className="text-xs text-muted-foreground">
+        Preview only. Cropping and layout can vary by device and platform.
+      </p>
+    </div>
+  );
+}
+
 function PostComposer({
   initialDate,
   close,
@@ -260,160 +502,30 @@ function PostComposer({
     setCustomized(value);
   }
 
-  const mutation = useMutation({
-    mutationKey: mutationKeys.createPost,
-    mutationFn: async () => {
-      if (!providers.length) throw new Error("Choose an account to post to.");
-      if (scheduling && !scheduleValid)
-        throw new Error("Choose a date and time in the future.");
-      for (const id of providers) {
-        const content = contentFor(id);
-        if (!content.text.trim() && !content.files.length)
-          throw new Error(`Add text or media for ${getChannel(id)?.name}.`);
-        if (content.text.length > LIMITS[id])
-          throw new Error(`Your ${getChannel(id)?.name} caption is too long.`);
-        const mediaError = validatePlatformMedia(id, content.files);
-        if (mediaError) throw new Error(mediaError);
-      }
-      const [posts, subscription] = await Promise.all([
-        queryClient.fetchQuery({ ...queries.posts(), staleTime: 0 }),
-        queryClient.fetchQuery({ ...queries.subscription(), staleTime: 0 }),
-      ]);
-      const monthStart = new Date();
-      monthStart.setUTCDate(1);
-      monthStart.setUTCHours(0, 0, 0, 0);
-      const monthly = posts.filter((p) => new Date(p.createdAt) >= monthStart);
-      if (
-        exceedsPostLimits(
-          getPlan(subscription.subscription?.planId),
-          monthly.length + providers.length,
-          scheduling
-            ? monthly.filter((p) => p.isScheduled).length + providers.length
-            : 0
-        )
-      )
-        throw new Error(
-          "Monthly post limit reached. Compare plans in Billing."
-        );
-      const filesToPublish = [
-        ...new Set(providers.flatMap((id) => contentFor(id).files)),
-      ];
-      const platformContent: PostInput["platformContent"] = {};
-      for (const id of providers) {
-        const content = contentFor(id);
-        platformContent[id] = {
-          text: content.text.trim(),
-          mediaKeys: uploads.keys(content.files),
-        };
-      }
-      uploads.retain(filesToPublish);
-      return createPost({
-        text: shared.text.trim(),
-        mediaKeys: [],
-        providers,
-        platformContent,
-        scheduleAt: scheduling ? new Date(when).toISOString() : undefined,
-      });
-    },
-    onSuccess: () => {
-      void refreshPosts();
-      close();
-    },
+  const { mutation, publish } = usePublish({
+    providers,
+    targets,
+    shared,
+    contentFor,
+    uploads,
+    scheduling,
+    scheduleValid,
+    when,
+    close,
   });
 
-  function publish() {
-    const where =
-      targets.length === 1 ? targets[0]!.name : `${targets.length} accounts`;
-    const later = scheduling;
-    const at = formatWhen(new Date(when).toISOString());
-    toast
-      .promise(
-        mutation
-          .mutateAsync()
-          .then((created: CreatedPosts) =>
-            later
-              ? undefined
-              : waitForPublish(created.results.map((item) => item.jobId))
-          ),
-        {
-          loading: later ? "Scheduling…" : `Posting to ${where}…`,
-          success: later
-            ? `Scheduled for ${at} on ${where}`
-            : `Posted to ${where}`,
-          error: (error) => errorMessage(error),
-        }
-      )
-      .catch(() => undefined);
-  }
-
   function editor(platform?: Platform) {
-    const content = platform ? (variants[platform] ?? shared) : shared;
-    const limits = platform ? [platform] : providers;
-    const limit = Math.min(...limits.map((id) => LIMITS[id]), 3000);
-    const id = `post-caption-${platform ?? "shared"}`;
-    const fields = (
-      <>
-        <Field
-          id={id}
-          label="Caption"
-          provider={platform ? providerOf(platform) : undefined}
-          counter={
-            <>
-              {limits.includes("instagram") && (
-                <Counter value={hashtags(content.text)} max={30} unit="tags" />
-              )}
-              <Counter value={content.text.length} max={limit} />
-            </>
-          }
-        >
-          <Textarea
-            id={id}
-            value={content.text}
-            placeholder={
-              platform
-                ? `Write your ${getChannel(platform)?.name} caption…`
-                : "What would you like to share?"
-            }
-            aria-invalid={content.text.length > limit}
-            onFocus={() => platform && setPreview(platform)}
-            onChange={(event) =>
-              update({ ...content, text: event.target.value }, platform)
-            }
-            className="min-h-40 max-h-72 focus-visible:outline-0 focus-visible:ring-0"
-          />
-        </Field>
-        <MediaUpload
-          files={content.files}
-          platforms={limits}
-          uploads={uploads}
-          disabled={mutation.isPending}
-          onChange={(files) => update({ ...content, files }, platform)}
-        />
-      </>
-    );
-    return platform ? (
-      <Section
-        key={platform}
-        provider={providerOf(platform)}
-        note={NOTES[platform]}
-      >
-        {fields}
-      </Section>
-    ) : (
-      <Section
-        key="shared"
-        title="Your post"
-        icon={
-          <ProviderStack
-            size="lg"
-            providers={providers.map(providerOf)}
-            className="-space-x-1"
-          />
-        }
-        note="One caption and media for every account you picked."
-      >
-        {fields}
-      </Section>
+    return (
+      <CaptionEditor
+        key={platform ?? "shared"}
+        platform={platform}
+        content={platform ? (variants[platform] ?? shared) : shared}
+        providers={providers}
+        uploads={uploads}
+        disabled={mutation.isPending}
+        onFocus={() => platform && setPreview(platform)}
+        onChange={(content) => update(content, platform)}
+      />
     );
   }
 
@@ -547,35 +659,16 @@ function PostComposer({
             </Button>
           </div>
 
-          <div className="space-y-3 border-t p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm txt text-muted-foreground">Preview</p>
-              {providers.length > 1 && (
-                <Segment
-                  label="Preview platform"
-                  value={previewPlatform}
-                  options={providers.map((id) => ({
-                    id,
-                    label: getChannel(id)?.name.split(" ")[0] ?? id,
-                  }))}
-                  onChange={setPreview}
-                />
-              )}
-            </div>
-            <PostPreview
-              key={previewPlatform}
-              platform={previewPlatform}
-              text={previewContent.text}
-              files={previewContent.files}
-              author={{
-                name: session?.user.name ?? "Your name",
-                image: session?.user.image,
-              }}
-            />
-            <p className="text-xs text-muted-foreground">
-              Preview only. Cropping and layout can vary by device and platform.
-            </p>
-          </div>
+          <PreviewPanel
+            providers={providers}
+            platform={previewPlatform}
+            content={previewContent}
+            author={{
+              name: session?.user.name ?? "Your name",
+              image: session?.user.image,
+            }}
+            onPlatformChange={setPreview}
+          />
         </aside>
       </fieldset>
     </DialogContent>

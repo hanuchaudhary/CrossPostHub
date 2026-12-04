@@ -138,7 +138,7 @@ function Cursor({
       {carry && (
         <div
           className={cn(
-            "absolute top-3 left-3 transition-all duration-300",
+            "absolute top-3 left-3 transition-[opacity,scale] duration-200 ease-out motion-reduce:transition-none",
             beat.drag ? "scale-100 opacity-100" : "scale-75 opacity-0"
           )}
         >
@@ -730,7 +730,7 @@ function Workspace({ step }: SceneProps) {
                   <span className="mr-2 grid shrink-0 justify-items-end text-xs">
                     <span
                       className={cn(
-                        "col-start-1 row-start-1 transition-all duration-300",
+                        "col-start-1 row-start-1 transition-[color,opacity,translate] duration-300 ease-out motion-reduce:transition-none",
                         row.posted
                           ? "text-emerald-600 dark:text-emerald-400"
                           : "text-muted-foreground",
@@ -744,7 +744,7 @@ function Workspace({ step }: SceneProps) {
                     {index === 0 && (
                       <span
                         className={cn(
-                          "col-start-1 row-start-1 text-amber-600 transition-all duration-300 dark:text-amber-400",
+                          "col-start-1 row-start-1 text-amber-600 transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-none dark:text-amber-400",
                           posting
                             ? "translate-y-0 opacity-100"
                             : "-translate-y-2 opacity-0"

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import React, { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
 export type LatticeStatus = 'working' | 'done' | 'error';
 export type LatticePatternName =
@@ -109,6 +109,48 @@ const spoken = (ds: number) =>
     ? `${(ds / 10).toFixed(1)} seconds`
     : `${Math.floor(ds / 600)} minutes ${((ds % 600) / 10).toFixed(1)} seconds`;
 
+// What a screen reader hears
+const announcement = (status: LatticeStatus, labels: Record<LatticeStatus, string>, ds: number | null) => {
+  if (status === 'working') return `${labels.working}, in progress`;
+  return ds == null ? labels[status] : `${labels[status]} ${spoken(ds)}`;
+};
+
+// The last finished mark stays drawn while it fades out during the next run
+function useMark(status: LatticeStatus) {
+  const [lastMark, setLastMark] = useState<'done' | 'error'>('done');
+  if (status !== 'working' && status !== lastMark) setLastMark(status);
+  return status === 'working' ? lastMark : status;
+}
+
+// Paints the running time straight into the DOM; state only changes when a run stops
+function useTimer(status: LatticeStatus, elapsed: number | undefined) {
+  const timerRef = useRef<HTMLSpanElement>(null);
+  const dsRef = useRef(0);
+  const [stoppedDs, setStoppedDs] = useState(0);
+
+  const paint = (ds: number) => {
+    dsRef.current = ds;
+    if (timerRef.current) timerRef.current.textContent = fmt(ds);
+  };
+
+  useLayoutEffect(() => {
+    if (elapsed != null) {
+      paint(Math.round(elapsed * 10));
+      return undefined;
+    }
+    if (status !== 'working') return undefined;
+    const startedAt = performance.now();
+    paint(0);
+    const id = setInterval(() => paint(Math.floor((performance.now() - startedAt) / 100)), 100);
+    return () => {
+      clearInterval(id);
+      setStoppedDs(dsRef.current);
+    };
+  }, [status, elapsed]);
+
+  return { timerRef, finalDs: elapsed != null ? Math.round(elapsed * 10) : stoppedDs };
+}
+
 const LatticeLoader: React.FC<LatticeLoaderProps> = ({
   label = 'Thinking',
   doneLabel = 'Done in',
@@ -138,34 +180,10 @@ const LatticeLoader: React.FC<LatticeLoaderProps> = ({
   const d = step * pat.scale;
   const cycle = Math.round(pat.loop * d);
 
-  const timerRef = useRef<HTMLSpanElement>(null);
-  const dsRef = useRef(0);
-  const markRef = useRef<'done' | 'error'>('done');
-  const mark = status === 'working' ? markRef.current : status;
-  markRef.current = mark;
-  const [announce, setAnnounce] = useState(`${label}, in progress`);
+  const mark = useMark(status);
+  const { timerRef, finalDs } = useTimer(status, elapsed);
 
-  const paint = (ds: number) => {
-    dsRef.current = ds;
-    if (timerRef.current) timerRef.current.textContent = fmt(ds);
-  };
-
-  useLayoutEffect(() => {
-    if (elapsed != null) {
-      paint(Math.round(elapsed * 10));
-      return undefined;
-    }
-    if (status !== 'working') return undefined;
-    const startedAt = performance.now();
-    paint(0);
-    const id = setInterval(() => paint(Math.floor((performance.now() - startedAt) / 100)), 100);
-    return () => clearInterval(id);
-  }, [status, elapsed]);
-
-  useEffect(() => {
-    if (status === 'working') setAnnounce(`${label}, in progress`);
-    else setAnnounce(`${status === 'done' ? doneLabel : errorLabel}${showTimer ? ` ${spoken(dsRef.current)}` : ''}`);
-  }, [status, label, doneLabel, errorLabel, showTimer]);
+  const announce = announcement(status, { working: label, done: doneLabel, error: errorLabel }, showTimer ? finalDs : null);
 
   return (
     <span

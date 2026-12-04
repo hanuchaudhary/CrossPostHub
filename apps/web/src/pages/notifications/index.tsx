@@ -56,8 +56,10 @@ export default function NotificationsPage() {
                     <div className="rounded-lg border p-2">
                       <Icon name="bell" size={17} />
                     </div>
-                    <div className="flex-1 space-y-1">
-                      <p className="text-xs font-medium">{notice.message}</p>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p dir="auto" className="text-xs font-medium wrap-anywhere">
+                        {notice.message}
+                      </p>
                       <p className="text-[10px] text-muted-foreground">
                         {new Date(notice.createdAt).toLocaleString()}
                       </p>

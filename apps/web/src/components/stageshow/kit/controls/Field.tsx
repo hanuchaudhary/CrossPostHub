@@ -34,23 +34,18 @@ export interface FieldProps extends Omit<HTMLAttributes<HTMLDivElement>, 'childr
 export function Field({ label, value, placeholder, focused, password, status, chip, remove, leading, trailing, box, className, style, ...rest }: FieldProps) {
   // A cleared chip keeps its text while it fades, then lets go
   // (decided while rendering, so not one frame passes without it)
-  const held = useRef('')
+  const [held, setHeld] = useState('')
   const text = useRef<HTMLSpanElement>(null)
-  const [, release] = useState(0)
-  if (chip || value) held.current = chip ? value : ''
-  const let_go = () => {
-    if (!held.current) return
-    held.current = ''
-    release((n) => n + 1)
-  }
-  const out = !chip && !value && !!held.current
+  const keep = chip ? value : ''
+  if ((chip || value) && held !== keep) setHeld(keep)
+  const out = !chip && !value && !!held
   // Keep the text only while its fade is visible. A stage reset can disable
   // the transition before it starts, or cancel it halfway through.
   useLayoutEffect(() => {
     const el = text.current
     if (!out || !el) return
     const check = () => {
-      if (Number(getComputedStyle(el).opacity) === 0) let_go()
+      if (Number(getComputedStyle(el).opacity) === 0) setHeld('')
     }
     const settle = (event: TransitionEvent) => {
       if (event.target === el && event.propertyName === 'opacity') check()
@@ -63,7 +58,7 @@ export function Field({ label, value, placeholder, focused, password, status, ch
       el.removeEventListener('transitioncancel', settle)
     }
   }, [out])
-  const shown = out ? held.current : value
+  const shown = out ? held : value
   return (
     <div {...rest} className={`ss-field${className ? ` ${className}` : ''}`} data-focused={focused || undefined} data-status={status} data-filled={value ? true : undefined} style={style}>
       {label && <span className="ss-field__label">{label}</span>}

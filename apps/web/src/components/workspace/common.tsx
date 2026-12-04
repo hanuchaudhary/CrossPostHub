@@ -151,7 +151,7 @@ export function PostRow({ post }: { post: Post }) {
     <li className="flex items-center gap-4 rounded-2xl p-1.5 pr-4 transition-colors hover:bg-secondary/40 hover:ring-1 hover:ring-secondary">
       <PostVisual post={post} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">
+        <p dir="auto" className="truncate text-left text-sm font-medium">
           {post.text ||
             (post.mediaKeys.length ? "A picture worth sharing" : "Empty post")}
         </p>

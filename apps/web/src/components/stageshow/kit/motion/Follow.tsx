@@ -23,7 +23,9 @@ export function Follow({ to, stiffness = 0.25, className, style, children, ...re
   const cur = useRef<Rect | null>(null)
   const vel = useRef({ x: 0, y: 0, width: 0, height: 0 })
   const target = useRef(to)
-  target.current = to
+  useLayoutEffect(() => {
+    target.current = to
+  })
   // The loop sleeps once it has settled; a new target wakes it
   const wake = useRef<() => void>(() => {})
   useLayoutEffect(() => {
