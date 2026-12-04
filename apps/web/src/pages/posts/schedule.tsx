@@ -3,9 +3,8 @@ import { useSearchParams } from "react-router";
 
 import { CircleAlert, CircleCheck } from "@keyline-icons/react/duotone";
 import { useQuery } from "@tanstack/react-query";
-import { addDays, addMonths, startOfMonth, startOfWeek } from "date-fns";
-
 import { cn } from "cn";
+import { addDays, addMonths, startOfMonth, startOfWeek } from "date-fns";
 
 import { CalendarDayDialog } from "@/components/posts/calendar-day-dialog";
 import { CreatePostButton, useComposer } from "@/components/posts/composer";
@@ -172,7 +171,7 @@ export default function SchedulePage() {
           {posts.data !== undefined && (
             <section
               aria-label="Publishing calendar"
-              className="flex h-[calc(100dvh-18rem)] min-h-[560px] flex-col"
+              className="flex h-[calc(100dvh-18rem)] min-h-140 flex-col"
             >
               <div className="grid grid-cols-7 border-b pb-2 text-center text-xs text-muted-foreground">
                 {days.slice(0, 7).map((day) => (
