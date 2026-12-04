@@ -63,6 +63,7 @@ export function usePostingAccess() {
     allowed: data?.allowed ?? false,
     several: data?.several ?? false,
     configured: new Set(data?.configured ?? []),
+    disabled: new Set(data?.disabled ?? []),
   };
 }
 

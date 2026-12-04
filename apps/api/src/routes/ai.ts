@@ -8,8 +8,7 @@ import {
   PLATFORMS,
   textLimit,
 } from "@repo/shared/platforms";
-import { getPlan } from "@repo/shared/pricing";
-
+import { effectivePlan } from "../lib/plan";
 import { type AppEnv, dbFor, requireUser } from "./shared";
 
 const app = new Hono<AppEnv>();
@@ -40,12 +39,8 @@ app.post("/captions", async (c) => {
     return c.json({ error: "AI captions are not available right now" }, 503);
 
   const db = dbFor(c);
-  const active = await db.subscription.findFirst({
-    where: { userId: user.id, status: "active" },
-    orderBy: { updatedAt: "desc" },
-  });
-  const limit = getPlan(active?.planId).limits.aiCaptions;
-  if (!limit)
+  const limit = (await effectivePlan(db, user.id)).limits.aiCaptions;
+  if (limit === 0)
     return c.json(
       { error: "AI captions are on the Pro and Premium plans" },
       403
@@ -56,7 +51,7 @@ app.post("/captions", async (c) => {
   const used = await db.aiUsage.count({
     where: { userId: user.id, createdAt: { gte: monthStart } },
   });
-  if (used >= limit)
+  if (limit !== null && used >= limit)
     return c.json(
       { error: "You've used this month's AI captions. Upgrade for more." },
       403

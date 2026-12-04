@@ -101,7 +101,8 @@ test("a second account on one platform needs the Premium plan", async () => {
   const h = setup();
   h.db.socialConnectState.delete.mockResolvedValue(savedState());
   h.db.socialConnection.count.mockResolvedValue(1);
-  h.db.user.findUnique.mockResolvedValue({ role: "USER", planId: "pro" });
+  h.db.user.findUnique.mockResolvedValue({ role: "USER" });
+  h.db.subscription.findFirst.mockResolvedValue({ planId: "pro" });
   spyOn(X.prototype, "connect").mockResolvedValue({
     id: "x-other",
     name: "@other",

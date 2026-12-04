@@ -22,6 +22,12 @@ import {
   providersFor,
   redirectUri,
 } from "./providers";
+import { effectivePlan } from "../../lib/plan";
+import {
+  disabledProviders,
+  offMessage,
+  turnedOff,
+} from "../../lib/platforms";
 
 const STATE_TTL_MS = 10 * 60_000;
 const TELEGRAM_TTL_MS = 30 * 60_000;
@@ -102,11 +108,8 @@ export function sealTokens(tokens: Tokens, env: Bindings) {
 }
 
 async function canConnectSeveral(db: PrismaClient, userId: string) {
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    select: { role: true, planId: true },
-  });
-  return user?.role === "ADMIN" || user?.planId === "premium";
+  const { id } = await effectivePlan(db, userId);
+  return id === "premium" || id === "admin";
 }
 
 async function saveAccount(
@@ -117,6 +120,10 @@ async function saveAccount(
   provider: Provider,
   account: Account,
 ) {
+  if (await turnedOff(db, [id])) {
+    await provider.revoke(account.tokens).catch(() => {});
+    throw new HttpError(403, offMessage(id));
+  }
   const others = await db.socialConnection.count({
     where: { userId, provider: id, externalId: { not: account.id } },
   });
@@ -161,7 +168,11 @@ export abstract class PostService {
   }
 
   static async access(db: PrismaClient, userId: string) {
-    return { allowed: true, several: await canConnectSeveral(db, userId) };
+    return {
+      allowed: true,
+      several: await canConnectSeveral(db, userId),
+      disabled: await disabledProviders(db),
+    };
   }
 
   static async connectUrl(
@@ -171,6 +182,7 @@ export abstract class PostService {
     id: ProviderId,
     input: Record<string, string> = {},
   ) {
+    if (await turnedOff(db, [id])) throw new HttpError(403, offMessage(id));
     let meta: Record<string, string> = {};
     if (id === "mastodon") {
       let instance: string;
@@ -241,6 +253,8 @@ export abstract class PostService {
     userId: string,
     chat: string,
   ) {
+    if (await turnedOff(db, ["telegram"]))
+      throw new HttpError(403, offMessage("telegram"));
     const provider = providerFor(env, "telegram") as Telegram;
     let found;
     try {

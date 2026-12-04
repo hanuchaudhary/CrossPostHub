@@ -76,7 +76,7 @@ test("queue publishes with owned credentials, persists success, notifies, and ac
   });
   expect(h.db.post.update).toHaveBeenCalledWith({
     where: { id: "post-1" },
-    data: { status: "SUCCESS", provider: "twitter" },
+    data: { status: "SUCCESS", provider: "twitter", error: null },
   });
   expect(h.db.notification.create.mock.calls[0]![0].data).toMatchObject({
     userId: "user-1",
@@ -219,7 +219,7 @@ test("queue marks exhausted jobs failed and notifies before acknowledging", asyn
   await h.consume();
   expect(h.db.post.update).toHaveBeenCalledWith({
     where: { id: "post-1" },
-    data: { status: "FAILED" },
+    data: { status: "FAILED", error: expect.any(String) },
   });
   expect(h.db.notification.create.mock.calls[0]![0].data).toMatchObject({
     userId: "user-1",
@@ -237,7 +237,7 @@ test("queue fails accounts with missing credentials without publishing", async (
   expect(h.message.retry).not.toHaveBeenCalled();
   expect(h.db.post.update).toHaveBeenCalledWith({
     where: { id: "post-1" },
-    data: { status: "FAILED" },
+    data: { status: "FAILED", error: expect.any(String) },
   });
 });
 
@@ -352,4 +352,37 @@ test("queue supplies R2 streaming bodies and rejects media owned by another user
   expect(other.MEDIA_BUCKET.get).not.toHaveBeenCalled();
   expect(other.message.retry).not.toHaveBeenCalled();
   expect(other.db.post.update.mock.calls[0]![0].data.status).toBe("FAILED");
+});
+
+test("queue does not publish for a banned user", async () => {
+  const h = fixture();
+  h.db.user.findUnique.mockResolvedValue({ banned: true });
+  await h.consume();
+  expect(h.publish).not.toHaveBeenCalled();
+  expect(h.db.post.update.mock.calls[0]![0].data).toEqual({
+    status: "FAILED",
+    error: "This account is suspended",
+  });
+  expect(h.message.ack).toHaveBeenCalledTimes(1);
+});
+
+test("queue does not publish to a platform that is turned off", async () => {
+  const h = fixture();
+  h.db.platformSetting.findMany.mockResolvedValue([{ provider: "x" }]);
+  await h.consume();
+  expect(h.publish).not.toHaveBeenCalled();
+  expect(h.db.post.update.mock.calls[0]![0].data).toEqual({
+    status: "FAILED",
+    error: "X is turned off for now",
+  });
+});
+
+test("queue does not store the text of unexpected errors", async () => {
+  const h = fixture({}, 3);
+  h.publish.mockRejectedValue(new Error("https://api.example/botSECRET"));
+  await h.consume();
+  expect(h.db.post.update.mock.calls[0]![0].data).toEqual({
+    status: "FAILED",
+    error: "Publishing failed unexpectedly",
+  });
 });

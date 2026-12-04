@@ -45,6 +45,12 @@ model User {
   role            Role             @default(USER)
   dodoCustomerId  String?          @unique
   planId          String?
+  banned          Boolean?         @default(false)
+  banReason       String?
+  banExpires      DateTime?
+  bonusPosts      Int              @default(0)
+  bonusScheduled  Int              @default(0)
+  usageResetAt    DateTime?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   sessions        Session[]
@@ -65,6 +71,7 @@ model Session {
   expiresAt DateTime
   ipAddress String?
   userAgent String?
+  impersonatedBy String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
@@ -114,6 +121,7 @@ model Post {
   scheduledFor DateTime?
   isScheduled  Boolean    @default(false)
   status       PostStatus @default(PENDING)
+  error        String?
   user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
@@ -162,6 +170,7 @@ model Transaction {
   captured       Boolean?      @default(false)
   description    String?
   failureReason  String?
+  refundedAmount Float?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -180,6 +189,29 @@ model Notification {
   updatedAt DateTime         @updatedAt
 
   @@index([userId, createdAt])
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  message   String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([active, createdAt])
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  message   String
+  ipHash    String?
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([resolved, createdAt])
+  @@index([email, createdAt])
+  @@index([ipHash, createdAt])
 }
 
 model WebhookEvent {
@@ -259,4 +291,10 @@ model AiUsage {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+model PlatformSetting {
+  provider  String   @id
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
 }

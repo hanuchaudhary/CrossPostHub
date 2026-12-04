@@ -1,6 +1,11 @@
 import { planForProduct } from "@repo/shared/pricing";
 import DodoPayments from "dodopayments";
-import type { Payment, Subscription, WebhookPayload } from "@dodopayments/core";
+import type {
+  Payment,
+  Refund,
+  Subscription,
+  WebhookPayload,
+} from "@dodopayments/core";
 import type { PrismaClient } from "../../generated/prisma/client";
 import type { Bindings } from "../types";
 
@@ -20,11 +25,59 @@ function statusForPayment(type: WebhookPayload["type"]) {
   return "PENDING" as const;
 }
 
+function eventId(payload: WebhookPayload) {
+  const data = payload.data as unknown as Record<string, string | undefined>;
+  const subject =
+    data.refund_id ?? data.payment_id ?? data.subscription_id ?? "";
+  return `${payload.type}:${new Date(payload.timestamp).getTime()}:${subject}`;
+}
+
 export async function syncDodoWebhook(
   db: PrismaClient,
   payload: WebhookPayload,
   env: Bindings,
 ) {
+  const id = eventId(payload);
+  const seen =
+    payload.type === "refund.succeeded" &&
+    (await db.webhookEvent.findUnique({ where: { id } }));
+  if (!seen) await applyDodoWebhook(db, payload, env);
+  await db.webhookEvent.upsert({
+    where: { id },
+    create: { id, type: payload.type },
+    update: {},
+  });
+}
+
+async function applyRefund(db: PrismaClient, data: Refund) {
+  const transaction = await db.transaction.findUnique({
+    where: { paymentId: data.payment_id },
+    select: { amount: true, refundedAmount: true },
+  });
+  if (!transaction) return;
+  const total = transaction.amount ?? 0;
+  const refunded = data.is_partial
+    ? Math.min(total, (transaction.refundedAmount ?? 0) + (data.amount ?? 0))
+    : total;
+  await db.transaction.update({
+    where: { paymentId: data.payment_id },
+    data: {
+      refundedAmount: refunded,
+      ...(refunded >= total ? { status: "REFUNDED" as const } : {}),
+    },
+  });
+}
+
+async function applyDodoWebhook(
+  db: PrismaClient,
+  payload: WebhookPayload,
+  env: Bindings,
+) {
+  if (payload.type === "refund.succeeded") {
+    await applyRefund(db, payload.data as Refund);
+    return;
+  }
+
   if (payload.type.startsWith("payment.")) {
     const data = payload.data as Payment;
     const user = await db.user.findUnique({
@@ -46,8 +99,10 @@ export async function syncDodoWebhook(
         currency: data.currency,
         status: statusForPayment(payload.type),
         captured: payload.type === "payment.succeeded",
+        failureReason: data.error_message ?? null,
       },
       update: {
+        failureReason: data.error_message ?? null,
         status: statusForPayment(payload.type),
         captured: payload.type === "payment.succeeded",
         subscriptionId: subscription?.id,

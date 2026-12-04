@@ -51,6 +51,7 @@ for (const [type, status] of [
       status,
       captured: type === "payment.succeeded",
       subscriptionId: "local-sub",
+      failureReason: null,
     });
   });
 }
@@ -144,9 +145,55 @@ test("webhook sync skips unmapped subscriptions and clears missing billing dates
 test("webhook sync ignores unrelated events", async () => {
   const db = database();
   await syncDodoWebhook(asPrisma(db), {
-    type: "refund.succeeded",
+    type: "dispute.opened",
     data: {},
   } as Payload, bindings().env);
   expect(db.user.findUnique).not.toHaveBeenCalled();
   expect(db.transaction.upsert).not.toHaveBeenCalled();
+});
+
+const refund = (data: Record<string, unknown>) =>
+  ({
+    business_id: "business-test",
+    timestamp: new Date("2026-01-02T00:00:00Z"),
+    type: "refund.succeeded",
+    data: { refund_id: "refund-1", payment_id: "payment-1", ...data },
+  }) as unknown as Payload;
+
+test("a full refund marks the payment refunded and logs the webhook", async () => {
+  const db = database();
+  db.transaction.findUnique.mockResolvedValue({
+    amount: 1000,
+    refundedAmount: null,
+  });
+  db.transaction.update.mockResolvedValue({});
+  await syncDodoWebhook(
+    asPrisma(db),
+    refund({ is_partial: false }),
+    bindings().env,
+  );
+  expect(db.transaction.update.mock.calls[0]![0].data).toEqual({
+    refundedAmount: 1000,
+    status: "REFUNDED",
+  });
+  expect(db.webhookEvent.upsert.mock.calls[0]![0].create.type).toBe(
+    "refund.succeeded",
+  );
+});
+
+test("a partial refund keeps the payment and is counted once", async () => {
+  const db = database();
+  db.transaction.findUnique.mockResolvedValue({
+    amount: 1000,
+    refundedAmount: 100,
+  });
+  db.transaction.update.mockResolvedValue({});
+  const payload = refund({ is_partial: true, amount: 250 });
+  await syncDodoWebhook(asPrisma(db), payload, bindings().env);
+  expect(db.transaction.update.mock.calls[0]![0].data).toEqual({
+    refundedAmount: 350,
+  });
+  db.webhookEvent.findUnique.mockResolvedValue({ id: "seen" });
+  await syncDodoWebhook(asPrisma(db), payload, bindings().env);
+  expect(db.transaction.update).toHaveBeenCalledTimes(1);
 });

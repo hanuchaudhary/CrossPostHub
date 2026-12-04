@@ -1,4 +1,4 @@
-export type PlanId = "free" | "pro" | "premium";
+export type PlanId = "free" | "pro" | "premium" | "admin";
 export type PricingPlan = {
   id: PlanId;
   title: string;
@@ -7,7 +7,7 @@ export type PricingPlan = {
   cta: string;
   popular: boolean;
   features: readonly string[];
-  limits: { posts: number | null; scheduled: number | null; aiCaptions: number };
+  limits: { posts: number | null; scheduled: number | null; aiCaptions: number | null };
 };
 
 export const PRICING_PLANS: readonly PricingPlan[] = [
@@ -60,16 +60,28 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
   },
 ];
 
+export const ADMIN_PLAN: PricingPlan = {
+  id: "admin",
+  title: "Admin",
+  price: 0,
+  description: "No plan limits on this account.",
+  cta: "",
+  popular: false,
+  features: [],
+  limits: { posts: null, scheduled: null, aiCaptions: null },
+};
+
 export function findPlan(id: string | null | undefined) {
   return PRICING_PLANS.find((plan) => plan.id === id);
 }
 
 export function getPlan(id: string | null | undefined): PricingPlan {
+  if (id === ADMIN_PLAN.id) return ADMIN_PLAN;
   return findPlan(id) ?? PRICING_PLANS[0]!;
 }
 
 export function exceedsPostLimits(
-  plan: PricingPlan,
+  plan: { limits: Pick<PricingPlan["limits"], "posts" | "scheduled"> },
   posts: number,
   scheduled: number
 ) {

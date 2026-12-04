@@ -22,6 +22,7 @@ export type PostingAccess = {
   allowed: boolean;
   several: boolean;
   configured: SocialProvider[];
+  disabled?: SocialProvider[];
 };
 
 export abstract class PostApi {

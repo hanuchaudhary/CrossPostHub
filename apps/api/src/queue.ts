@@ -14,6 +14,7 @@ import {
   TwitterProvider,
 } from "@repo/post";
 import { getDb } from "./lib/db";
+import { turnedOff } from "./lib/platforms";
 import { pinterestApi } from "./modules/post/providers";
 import { getPublishingAccount } from "./lib/publishing-account";
 import type { Bindings, PostJob } from "./types";
@@ -47,6 +48,11 @@ async function processPost(db: PrismaClient, env: Bindings, job: PostJob) {
     (job.jobId ?? null) !== (post.jobId ?? null)
   )
     return;
+  const owner = await db.user.findUnique({
+    where: { id: job.userId },
+    select: { banned: true },
+  });
+  if (owner?.banned) throw new PublishError("This account is suspended");
   if (post.scheduledFor) {
     const remainingSeconds = Math.floor(
       (new Date(post.scheduledFor).getTime() - Date.now()) / 1000
@@ -58,6 +64,8 @@ async function processPost(db: PrismaClient, env: Bindings, job: PostJob) {
       return;
     }
   }
+  const off = await turnedOff(db, [job.provider]);
+  if (off) throw new PublishError(off);
   const mediaKeys = (post.mediaKeys as string[] | null) ?? [];
 
   const account = await getPublishingAccount(
@@ -112,7 +120,7 @@ async function processPost(db: PrismaClient, env: Bindings, job: PostJob) {
   await Promise.all([
     db.post.update({
       where: { id: job.postId },
-      data: { status: "SUCCESS", provider: job.provider },
+      data: { status: "SUCCESS", provider: job.provider, error: null },
     }),
     db.notification.create({
       data: {
@@ -156,7 +164,13 @@ export async function consumePosts(
           await Promise.all([
             db.post.update({
               where: { id: message.body.postId },
-              data: { status: "FAILED" },
+              data: {
+                status: "FAILED",
+                error:
+                  error instanceof PublishError
+                    ? error.message.slice(0, 500)
+                    : "Publishing failed unexpectedly",
+              },
             }),
             db.notification.create({
               data: {

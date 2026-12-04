@@ -9,16 +9,18 @@ for (const method of ["GET", "POST", "PUT", "DELETE"]) {
     expect((await h.request("/notifications", { method })).status).toBe(401);
   });
 }
-test("notifications lists the latest 15 for the current user", async () => {
+test("notifications lists the latest 50 for the current user", async () => {
   const h = harness(notifications, "/notifications");
   h.db.notification.findMany.mockResolvedValue([{ id: 1, read: false }]);
+  h.db.notification.count.mockResolvedValue(3);
   expect(await (await h.request("/notifications")).json()).toEqual({
     notifications: [{ id: 1, read: false }],
+    unread: 3,
   });
   expect(h.db.notification.findMany).toHaveBeenCalledWith({
     where: { userId: "user-1" },
     orderBy: { createdAt: "desc" },
-    take: 15,
+    take: 50,
   });
 });
 test("notifications marks a single owned notification as read", async () => {

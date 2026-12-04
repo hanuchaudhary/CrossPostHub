@@ -8,6 +8,7 @@ import {
   webhooks,
 } from "@dodopayments/better-auth";
 import type { PrismaClient } from "../../generated/prisma/client";
+import { adminPlugin } from "./admin-plugin";
 import { getDodo, syncDodoWebhook } from "./dodo";
 import type { Bindings } from "../types";
 
@@ -49,6 +50,7 @@ export function createAuth(env: Bindings, db: PrismaClient) {
       },
     },
     plugins: [
+      adminPlugin(),
       dodopayments({
         client: getDodo(env),
         createCustomerOnSignUp: true,

@@ -358,23 +358,20 @@ function usePublish({
         const mediaError = validatePlatformMedia(id, content.files);
         if (mediaError) throw new Error(mediaError);
       }
-      const [posts, subscription] = await Promise.all([
-        queryClient.fetchQuery({ ...queries.posts(), staleTime: 0 }),
-        queryClient.fetchQuery({ ...queries.subscription(), staleTime: 0 }),
-      ]);
-      const monthStart = new Date();
-      monthStart.setUTCDate(1);
-      monthStart.setUTCHours(0, 0, 0, 0);
-      const monthly = posts.filter(
-        (p) => p.status !== "DRAFT" && new Date(p.createdAt) >= monthStart
-      );
+      const usage = await queryClient.fetchQuery({
+        ...queries.billingUsage(),
+        staleTime: 0,
+      });
       if (
         exceedsPostLimits(
-          getPlan(subscription.subscription?.planId),
-          monthly.length + targets.length,
-          scheduling || queued
-            ? monthly.filter((p) => p.isScheduled).length + targets.length
-            : 0
+          {
+            limits: {
+              posts: usage.posts.limit,
+              scheduled: usage.scheduled.limit,
+            },
+          },
+          usage.posts.used + targets.length,
+          scheduling || queued ? usage.scheduled.used + targets.length : 0
         )
       )
         throw new Error(
@@ -669,7 +666,7 @@ function PostComposer({
   const [adapting, setAdapting] = useState(false);
 
   async function adapt() {
-    if (!getPlan(subscription.data?.subscription?.planId).limits.aiCaptions) {
+    if (getPlan(subscription.data?.subscription?.planId).limits.aiCaptions === 0) {
       void confirm({
         title: "AI captions are on Pro and Premium",
         description: "Upgrade to adapt one caption for each platform.",

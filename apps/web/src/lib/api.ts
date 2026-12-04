@@ -9,6 +9,26 @@ import type {
   BillingUsage,
   ConnectedAccount,
   NotificationsResponse,
+  AdminAnnouncement,
+  AdminBillingFilters,
+  AdminContact,
+  AdminContactFilters,
+  Announcement,
+  ContactInput,
+  AdminConnectionFilters,
+  AdminConnectionList,
+  AdminOverview,
+  AdminPlatforms,
+  AdminPostFilters,
+  AdminPostList,
+  AdminRange,
+  AdminStats,
+  AdminSubscriptions,
+  AdminTransactions,
+  AdminWebhooks,
+  AdminUserDetail,
+  AdminUserFilters,
+  AdminUserList,
   OverviewResponse,
   Platform,
   Post,
@@ -132,8 +152,100 @@ export const deleteMedia = async (mediaKey: string) =>
   (await api.post("/post/delete/media", { mediaKey })).data;
 export const getOverview = async () =>
   (await api.get<OverviewResponse>("/user")).data;
+export const getAdminOverview = async () =>
+  (await api.get<AdminOverview>("/admin/overview")).data;
+export const getAdminUsers = async (filters: AdminUserFilters) =>
+  (await api.get<AdminUserList>("/admin/users", { params: filters })).data;
+const adminUser = (id: string) => `/admin/users/${encodeURIComponent(id)}`;
+export const getAdminUser = async (id: string) =>
+  (await api.get<AdminUserDetail>(adminUser(id))).data;
+export const setUserRole = async (id: string, role: "USER" | "ADMIN") =>
+  api.patch(`${adminUser(id)}/role`, { role });
+export const setUserPlan = async (
+  id: string,
+  planId: "pro" | "premium" | null
+) => api.put(`${adminUser(id)}/plan`, { planId });
+export const setUserQuota = async (
+  id: string,
+  quota: { bonusPosts: number; bonusScheduled: number }
+) => api.put(`${adminUser(id)}/quota`, quota);
+export const userAction = async (
+  id: string,
+  action: "ban" | "unban" | "logout" | "verify-email" | "reset-usage"
+) => api.post(`${adminUser(id)}/${action}`);
+export const deleteUser = async (id: string) => api.delete(adminUser(id));
+export const getAdminPosts = async (filters: AdminPostFilters) =>
+  (await api.get<AdminPostList>("/admin/posts", { params: filters })).data;
+export const retryAnyPost = async (id: string) =>
+  api.post(`/admin/posts/${encodeURIComponent(id)}/retry`);
+export const cancelAnyPost = async (id: string) =>
+  api.post(`/admin/posts/${encodeURIComponent(id)}/cancel`);
+export const removeAnyPost = async (id: string) =>
+  api.delete(`/admin/posts/${encodeURIComponent(id)}`);
+export const getAdminConnections = async (filters: AdminConnectionFilters) =>
+  (
+    await api.get<AdminConnectionList>("/admin/connections", {
+      params: filters,
+    })
+  ).data;
+export const removeAnyConnection = async (id: string) =>
+  api.delete(`/admin/connections/${encodeURIComponent(id)}`);
+export const getAdminPlatforms = async () =>
+  (await api.get<AdminPlatforms>("/admin/platforms")).data.platforms;
+export const setPlatformEnabled = async (provider: string, enabled: boolean) =>
+  api.put(`/admin/platforms/${encodeURIComponent(provider)}`, { enabled });
+export const getAdminStats = async (range: AdminRange) =>
+  (await api.get<AdminStats>("/admin/stats", { params: { range } })).data;
+export const getAdminTransactions = async (filters: AdminBillingFilters) =>
+  (
+    await api.get<AdminTransactions>("/admin/billing/transactions", {
+      params: filters,
+    })
+  ).data;
+export const getAdminSubscriptions = async (filters: AdminBillingFilters) =>
+  (
+    await api.get<AdminSubscriptions>("/admin/billing/subscriptions", {
+      params: filters,
+    })
+  ).data;
+export const getAdminWebhooks = async (page: number) =>
+  (await api.get<AdminWebhooks>("/admin/billing/webhooks", { params: { page } }))
+    .data;
+export const getAnnouncement = async () =>
+  (await api.get<{ announcement: Announcement | null }>("/announcement")).data
+    .announcement;
+export const sendContact = async (input: ContactInput) =>
+  api.post("/contact", input);
+export const notifyUsers = async (input: {
+  message: string;
+  userId?: string;
+}) =>
+  (await api.post<{ sent: number }>("/admin/messages/notify", input)).data;
+export const getAdminAnnouncements = async () =>
+  (
+    await api.get<{ announcements: AdminAnnouncement[] }>(
+      "/admin/messages/announcements"
+    )
+  ).data.announcements;
+export const publishAnnouncement = async (message: string) =>
+  api.post("/admin/messages/announcements", { message });
+export const endAnnouncement = async (id: string) =>
+  api.patch(`/admin/messages/announcements/${encodeURIComponent(id)}`);
+export const getAdminContact = async (filters: AdminContactFilters) =>
+  (
+    await api.get<AdminContact>("/admin/messages/contact", { params: filters })
+  ).data;
+export const setContactResolved = async (id: string, resolved: boolean) =>
+  api.patch(`/admin/messages/contact/${encodeURIComponent(id)}`, { resolved });
+export const deleteContact = async (id: string) =>
+  api.delete(`/admin/messages/contact/${encodeURIComponent(id)}`);
 export const getNotifications = async () =>
-  (await api.get<NotificationsResponse>("/notifications")).data.notifications;
+  (await api.get<NotificationsResponse>("/notifications")).data;
+export const markNotificationRead = async (notificationId: number) =>
+  api.post("/notifications", { notificationId });
+export const deleteNotification = async (notificationId: number) =>
+  api.delete("/notifications", { params: { notificationId } });
+export const clearNotifications = async () => api.put("/notifications/clear");
 export const markNotificationsRead = async () =>
   (await api.put("/notifications")).data;
 export const getSubscription = async () =>

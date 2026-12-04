@@ -1,6 +1,8 @@
+import { useState } from "react";
+
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { Badge } from "@/components/ui/badge";
+import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -9,80 +11,210 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Icon } from "@/components/ui/icon";
+import { FilterTabs } from "@/components/ui/filter-tabs";
+import { Icon, type IconName } from "@/components/ui/icon";
 import { QueryState } from "@/components/workspace/common";
-import { errorMessage, markNotificationsRead } from "@/lib/api";
-import { mutationKeys, queries, queryClient, queryKeys } from "@/lib/query";
+import {
+  clearNotifications,
+  deleteNotification,
+  errorMessage,
+  markNotificationRead,
+  markNotificationsRead,
+} from "@/lib/api";
+import { queries, queryClient, queryKeys } from "@/lib/query";
 import { toast } from "@/lib/toast";
+import type { Notification } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 import { PageLayout } from "../page-layout";
 
-export default function NotificationsPage() {
-  const notices = useQuery(queries.notifications());
-  const mark = useMutation({
-    mutationKey: mutationKeys.notificationsRead,
-    mutationFn: markNotificationsRead,
+const kinds: Record<Notification["type"], { icon: IconName; tone: string }> = {
+  POST_STATUS_SUCCESS: {
+    icon: "check",
+    tone: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  },
+  POST_STATUS_FAILED: {
+    icon: "close",
+    tone: "bg-destructive/10 text-destructive",
+  },
+  POST_STATUS_PROCESSING: {
+    icon: "clock",
+    tone: "bg-secondary text-muted-foreground",
+  },
+  SYSTEM_ALERT: {
+    icon: "bell",
+    tone: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  },
+};
+
+function dayOf(value: string) {
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date(today.getTime() - 86_400_000);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return "Earlier";
+}
+
+export default function InboxPage() {
+  const inbox = useQuery(queries.notifications());
+  const confirm = useConfirm();
+  const [view, setView] = useState<"all" | "unread">("all");
+  const change = useMutation({
+    mutationFn: (run: () => Promise<unknown>) => run(),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (error) => toast.error(errorMessage(error)),
   });
+  const items = inbox.data?.notifications ?? [];
+  const unread = inbox.data?.unread ?? 0;
+  const shown = view === "all" ? items : items.filter((item) => !item.read);
+  const days = ["Today", "Yesterday", "Earlier"]
+    .map((day) => ({
+      day,
+      items: shown.filter((item) => dayOf(item.createdAt) === day),
+    }))
+    .filter((group) => group.items.length);
+
   return (
-    <PageLayout
-      title="You’re in the loop."
-      description="The latest from your creative corner."
-      actions={
-        <Button
-          variant="outline"
-          disabled={mark.isPending || !notices.data?.some((n) => !n.read)}
-          onClick={() => mark.mutate()}
-        >
-          Mark all as read
-        </Button>
-      }
-    >
+    <PageLayout centered title="Inbox">
       <QueryState
-        loadingLabel="Loading notifications"
-        pending={notices.isPending}
-        error={notices.error}
-        retry={() => notices.refetch()}
+        loadingLabel="Loading inbox"
+        pending={inbox.isPending}
+        error={inbox.error}
+        retry={() => inbox.refetch()}
       />
-      {notices.isSuccess && (
-        <section className="flex min-w-0 flex-col gap-4">
-          <div className="min-w-0">
-            {notices.data.length ? (
-              <div className="divide-y">
-                {notices.data.map((notice) => (
-                  <div className="flex items-start gap-3 py-4" key={notice.id}>
-                    <div className="rounded-lg border p-2">
-                      <Icon name="bell" size={17} />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <p dir="auto" className="text-xs font-medium wrap-anywhere">
-                        {notice.message}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground">
-                        {new Date(notice.createdAt).toLocaleString()}
-                      </p>
-                    </div>
-                    {!notice.read && <Badge variant="secondary">Unread</Badge>}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <Icon name="bell" />
-                  </EmptyMedia>
-                  <EmptyTitle>All quiet in your corner.</EmptyTitle>
-                  <EmptyDescription>
-                    Your post updates will appear here.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            )}
+      {inbox.isSuccess && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <FilterTabs
+              label="Inbox filter"
+              value={view}
+              options={[
+                { key: "all", label: "All" },
+                { key: "unread", label: "Unread", count: unread },
+              ]}
+              onChange={setView}
+            />
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={change.isPending || !unread}
+                onClick={() => change.mutate(markNotificationsRead)}
+              >
+                Mark all as read
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={change.isPending || !items.length}
+                onClick={() =>
+                  void confirm({
+                    title: "Clear your inbox?",
+                    description: "Every message is deleted for good.",
+                    confirmLabel: "Clear",
+                    destructive: true,
+                    onConfirm: () => change.mutate(clearNotifications),
+                  })
+                }
+              >
+                Clear all
+              </Button>
+            </div>
           </div>
-        </section>
+          {days.length ? (
+            days.map((group) => (
+              <section key={group.day} className="space-y-2">
+                <h2 className="text-xs font-medium text-muted-foreground">
+                  {group.day}
+                </h2>
+                <ul className="divide-y overflow-hidden rounded-2xl ring-1 ring-border">
+                  {group.items.map((item) => (
+                    <li
+                      key={item.id}
+                      className={cn(
+                        "flex items-center gap-3 p-3",
+                        !item.read && "bg-secondary/50"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "grid size-9 shrink-0 place-items-center rounded-xl",
+                          kinds[item.type].tone
+                        )}
+                      >
+                        <Icon name={kinds[item.type].icon} size={16} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          dir="auto"
+                          className={cn(
+                            "text-sm wrap-anywhere",
+                            !item.read && "font-medium"
+                          )}
+                        >
+                          {!item.read && (
+                            <span className="sr-only">Unread: </span>
+                          )}
+                          {item.message}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(item.createdAt).toLocaleString([], {
+                            day: "numeric",
+                            month: "short",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
+                        </p>
+                      </div>
+                      {!item.read && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Mark as read"
+                          title="Mark as read"
+                          disabled={change.isPending}
+                          onClick={() =>
+                            change.mutate(() => markNotificationRead(item.id))
+                          }
+                        >
+                          <Icon name="check" size={14} />
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Delete"
+                        title="Delete"
+                        disabled={change.isPending}
+                        onClick={() =>
+                          change.mutate(() => deleteNotification(item.id))
+                        }
+                      >
+                        <Icon name="close" size={14} />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))
+          ) : (
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Icon name="bell" />
+                </EmptyMedia>
+                <EmptyTitle>
+                  {view === "unread" ? "You’re all caught up." : "No messages."}
+                </EmptyTitle>
+                <EmptyDescription>
+                  Post updates and announcements land here.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
+        </div>
       )}
     </PageLayout>
   );

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Bin } from "@keyline-icons/react/duotone";
+import { IconX } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
 
 import { PLATFORM_RULES, PLATFORMS } from "@repo/shared/platforms";
-import { exceedsPostLimits, getPlan } from "@repo/shared/pricing";
+import { exceedsPostLimits } from "@repo/shared/pricing";
 
 import {
   AccountPicker,
@@ -155,23 +156,21 @@ export default function BulkPage() {
 
   const schedule = useMutation({
     mutationFn: async () => {
-      const [posts, subscription] = await Promise.all([
-        queryClient.fetchQuery({ ...queries.posts(), staleTime: 0 }),
-        queryClient.fetchQuery({ ...queries.subscription(), staleTime: 0 }),
-      ]);
-      const monthStart = new Date();
-      monthStart.setUTCDate(1);
-      monthStart.setUTCHours(0, 0, 0, 0);
-      const monthly = posts.filter(
-        (post) =>
-          post.status !== "DRAFT" && new Date(post.createdAt) >= monthStart
-      );
+      const usage = await queryClient.fetchQuery({
+        ...queries.billingUsage(),
+        staleTime: 0,
+      });
       const adding = items.length * targets.length;
       if (
         exceedsPostLimits(
-          getPlan(subscription.subscription?.planId),
-          monthly.length + adding,
-          monthly.filter((post) => post.isScheduled).length + adding
+          {
+            limits: {
+              posts: usage.posts.limit,
+              scheduled: usage.scheduled.limit,
+            },
+          },
+          usage.posts.used + adding,
+          usage.scheduled.used + adding
         )
       )
         throw new Error(
@@ -300,7 +299,7 @@ export default function BulkPage() {
                 return (
                   <li
                     key={item.id}
-                    className="flex flex-col gap-3 rounded-2xl p-3 ring-1 ring-border sm:flex-row"
+                    className="flex flex-col gap-1 rounded-2xl p-1 ring-1 ring-border sm:flex-row relative"
                   >
                     {item.files.length > 0 && (
                       <div className="flex w-full shrink-0 flex-wrap content-start gap-1.5 sm:w-40">
@@ -309,7 +308,7 @@ export default function BulkPage() {
                           return (
                             <span
                               key={`${file.name}-${file.size}`}
-                              className="relative size-[4.75rem] overflow-hidden rounded-lg bg-secondary"
+                              className="relative size-40 overflow-hidden rounded-xl bg-secondary"
                             >
                               <MediaFile
                                 file={file}
@@ -371,17 +370,17 @@ export default function BulkPage() {
                       )}
                     </div>
                     <Button
-                      variant="ghost"
-                      size="icon-sm"
+                      variant="secondary"
+                      size={"icon-sm"}
                       aria-label={`Remove post ${index + 1}`}
-                      className="self-end sm:self-start"
+                      className="absolute -top-1 -right-1"
                       onClick={() =>
                         setItems((current) =>
                           current.filter((other) => other.id !== item.id)
                         )
                       }
                     >
-                      <Bin />
+                      <IconX />
                     </Button>
                   </li>
                 );

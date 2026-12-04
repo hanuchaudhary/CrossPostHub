@@ -7,10 +7,13 @@ import {
   type Platform,
   PLATFORMS,
 } from "@repo/shared/platforms";
-import { exceedsPostLimits, getPlan } from "@repo/shared/pricing";
+import { exceedsPostLimits } from "@repo/shared/pricing";
 import { nextSlot } from "@repo/shared/slots";
 
 import type { Bindings, PostJob } from "../types";
+import { usageFor } from "../lib/plan";
+import { turnedOff } from "../lib/platforms";
+import { requeuePost } from "../lib/requeue-post";
 import { type AppContext, type AppEnv, dbFor, requireUser } from "./shared";
 
 const app = new Hono<AppEnv>();
@@ -106,34 +109,11 @@ async function exceedsQuota(
   adding: number,
   scheduling: boolean
 ) {
-  const monthStart = new Date();
-  monthStart.setUTCDate(1);
-  monthStart.setUTCHours(0, 0, 0, 0);
-  const active = await db.subscription.findFirst({
-    where: { userId, status: "active" },
-    orderBy: { updatedAt: "desc" },
-  });
-  const [postCount, scheduledCount] = await Promise.all([
-    db.post.count({
-      where: {
-        userId,
-        status: { not: "DRAFT" },
-        createdAt: { gte: monthStart },
-      },
-    }),
-    db.post.count({
-      where: {
-        userId,
-        status: { not: "DRAFT" },
-        isScheduled: true,
-        createdAt: { gte: monthStart },
-      },
-    }),
-  ]);
+  const { posts, scheduled } = await usageFor(db, userId);
   return exceedsPostLimits(
-    getPlan(active?.planId),
-    postCount + adding,
-    scheduling ? scheduledCount + adding : 0
+    { limits: { posts: posts.limit, scheduled: scheduled.limit } },
+    posts.used + adding,
+    scheduling ? scheduled.used + adding : 0
   );
 }
 const LIMIT_REACHED = "Monthly post limit reached. Please upgrade your plan.";
@@ -228,6 +208,8 @@ app.post("", async (c) => {
     }
     return c.json({ results });
   }
+  const off = await turnedOff(db, providers);
+  if (off) return c.json({ error: off }, 409);
   const described = new Map<string, { type: string; size: number }>();
   for (const provider of providers) {
     const problem = await postContentProblem(
@@ -456,6 +438,8 @@ app.post("/:id/publish", async (c) => {
   if (post.status !== "DRAFT" || !provider) return c.json(notDraft, 409);
   const scheduleError = scheduledAt ? scheduleProblem(scheduledAt) : undefined;
   if (scheduleError) return c.json({ error: scheduleError }, 400);
+  const off = await turnedOff(db, [provider]);
+  if (off) return c.json({ error: off }, 409);
   const text = post.text ?? "";
   const mediaKeys = (post.mediaKeys as string[] | null) ?? [];
   const problem = await postContentProblem(c.env, user.id, provider, {
@@ -518,29 +502,10 @@ app.post("/:id/retry", async (c) => {
   const provider = PLATFORMS.find((id) => id === post.provider);
   const notFailed = { error: "Only failed posts can be retried" };
   if (post.status !== "FAILED" || !provider) return c.json(notFailed, 409);
-  const jobId = crypto.randomUUID();
-  const { count } = await db.post.updateMany({
-    where: { id: post.id, userId: user.id, status: "FAILED" },
-    data: { status: "PENDING", jobId, scheduledFor: null },
-  });
-  if (!count) return c.json(notFailed, 409);
-  const job: PostJob = {
-    provider,
-    postText: post.text ?? "",
-    mediaKeys: (post.mediaKeys as string[] | null) ?? [],
-    userId: user.id,
-    postId: post.id,
-    jobId,
-  };
-  try {
-    await c.env.CROSSPOSTHUB_QUEUE.send(job);
-  } catch (error) {
-    await db.post.updateMany({
-      where: { id: post.id, userId: user.id, jobId },
-      data: { status: "FAILED" },
-    });
-    throw error;
-  }
+  const off = await turnedOff(db, [provider]);
+  if (off) return c.json({ error: off }, 409);
+  if (!(await requeuePost(db, c.env, post, provider)))
+    return c.json(notFailed, 409);
   return c.json({ provider, jobId: post.id, status: "queued" });
 });
 

@@ -1,6 +1,7 @@
 import { lazy } from "react";
 import { createBrowserRouter, Navigate } from "react-router";
 
+import { AdminRoute } from "./components/admin/admin-route";
 import { GuestLayout } from "./components/auth/guest-layout";
 import { RouteRoot } from "./components/route-root";
 import RouteErrorPage from "./pages/errors/route-error";
@@ -24,6 +25,15 @@ const ConnectionsPage = lazy(() => import("./pages/account/connections"));
 const SettingsPage = lazy(() => import("./pages/account/settings"));
 const ProfilePage = lazy(() => import("./pages/account/profile"));
 const BillingPage = lazy(() => import("./pages/account/billing"));
+const AdminOverviewPage = lazy(() => import("./pages/admin"));
+const AdminUsersPage = lazy(() => import("./pages/admin/users"));
+const AdminUserPage = lazy(() => import("./pages/admin/user"));
+const AdminBillingPage = lazy(() => import("./pages/admin/billing"));
+const AdminMessagesPage = lazy(() => import("./pages/admin/messages"));
+const AdminPostsPage = lazy(() => import("./pages/admin/posts"));
+const AdminConnectionsPage = lazy(
+  () => import("./pages/admin/connections")
+);
 const NotificationsPage = lazy(() => import("./pages/notifications"));
 const NotFoundPage = lazy(() => import("./pages/errors/not-found"));
 const ProtectedLayout = lazy(() =>
@@ -65,8 +75,24 @@ export const router = createBrowserRouter([
           { path: "/connections", element: <ConnectionsPage /> },
           { path: "/setting", element: <Navigate to="/settings" replace /> },
           { path: "/profile", element: <ProfilePage /> },
-          { path: "/notifications", element: <NotificationsPage /> },
+          { path: "/inbox", element: <NotificationsPage /> },
+          {
+            path: "/notifications",
+            element: <Navigate to="/inbox" replace />,
+          },
           { path: "/billing", element: <BillingPage /> },
+          {
+            element: <AdminRoute />,
+            children: [
+              { path: "/admin", element: <AdminOverviewPage /> },
+              { path: "/admin/users", element: <AdminUsersPage /> },
+              { path: "/admin/users/:id", element: <AdminUserPage /> },
+              { path: "/admin/posts", element: <AdminPostsPage /> },
+              { path: "/admin/connections", element: <AdminConnectionsPage /> },
+              { path: "/admin/billing", element: <AdminBillingPage /> },
+              { path: "/admin/messages", element: <AdminMessagesPage /> },
+            ],
+          },
         ],
       },
       { path: "*", element: <NotFoundPage /> },

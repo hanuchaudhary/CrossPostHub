@@ -2,13 +2,14 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import {
+  ADMIN_PLAN,
   findPlan,
-  getPlan,
   planForProduct,
   productIdForPlan,
 } from "@repo/shared/pricing";
 
 import { getDodo } from "../lib/dodo";
+import { isAdmin, usageFor } from "../lib/plan";
 import { type AppEnv, dbFor, requireUser } from "./shared";
 
 function transactionJson(transaction: Record<string, unknown>) {
@@ -64,6 +65,11 @@ app.get("/subscription", async (c) => {
   const user = await requireUser(c);
   if (!user) return c.json({ message: "Unauthorized" }, 401);
   const db = dbFor(c);
+  if (await isAdmin(db, user.id))
+    return c.json({
+      status: "active",
+      subscription: { planId: ADMIN_PLAN.id },
+    });
   const active = await db.subscription.findFirst({
     where: { userId: user.id, status: "active" },
     orderBy: { updatedAt: "desc" },
@@ -82,43 +88,7 @@ app.get("/subscription", async (c) => {
 app.get("/usage", async (c) => {
   const user = await requireUser(c);
   if (!user) return c.json({ message: "Unauthorized" }, 401);
-  const db = dbFor(c);
-  const now = new Date();
-  const periodStart = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)
-  );
-  const resetsAt = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)
-  );
-  const [active, posts, scheduled] = await Promise.all([
-    db.subscription.findFirst({
-      where: { userId: user.id, status: "active" },
-      orderBy: { updatedAt: "desc" },
-    }),
-    db.post.count({
-      where: {
-        userId: user.id,
-        status: { not: "DRAFT" },
-        createdAt: { gte: periodStart, lt: resetsAt },
-      },
-    }),
-    db.post.count({
-      where: {
-        userId: user.id,
-        status: { not: "DRAFT" },
-        isScheduled: true,
-        createdAt: { gte: periodStart, lt: resetsAt },
-      },
-    }),
-  ]);
-  const plan = getPlan(active?.planId);
-  return c.json({
-    planId: plan.id,
-    periodStart: periodStart.toISOString(),
-    resetsAt: resetsAt.toISOString(),
-    posts: { used: posts, limit: plan.limits.posts },
-    scheduled: { used: scheduled, limit: plan.limits.scheduled },
-  });
+  return c.json(await usageFor(dbFor(c), user.id));
 });
 
 app.post("/subscribe", async (c) => {
