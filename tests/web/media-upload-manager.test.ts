@@ -127,3 +127,19 @@ test("closing while uploading aborts and safely cleans a late response without s
   expect(changed.mock.calls.length).toBe(count);
   expect(remove).toHaveBeenCalledWith("media/closed");
 });
+
+test("media loaded from a draft is never uploaded again or deleted", async () => {
+  const upload = mock(() => Promise.resolve("media/new"));
+  const remove = mock(async () => {});
+  const manager = new MediaUploadManager(upload, remove, () => {});
+  const saved = file();
+  manager.seed(saved, "media/saved");
+  manager.start(saved);
+  expect(upload).not.toHaveBeenCalled();
+  expect(manager.keys([saved])).toEqual(["media/saved"]);
+  manager.release(saved);
+  manager.seed(saved, "media/saved");
+  manager.dispose();
+  await settle();
+  expect(remove).not.toHaveBeenCalled();
+});

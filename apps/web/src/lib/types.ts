@@ -64,7 +64,7 @@ export type UiIconName =
   | "sliders";
 export type IconName = UiIconName | ChannelId;
 export type IconProps = { name: IconName; size?: number; className?: string };
-export type PostStatus = "PENDING" | "SUCCESS" | "FAILED";
+export type PostStatus = "PENDING" | "SUCCESS" | "FAILED" | "DRAFT";
 export type Post = {
   id: string;
   text: string;
@@ -74,16 +74,22 @@ export type Post = {
   scheduledFor: string | null;
   createdAt: string;
   mediaKeys: string[];
+  groupId?: string | null;
+  connectionId?: string | null;
 };
 export type PostGroups = {
   ScheduledPosts: Post[];
   PendingPosts: Post[];
   FailedPosts: Post[];
   SuccessPosts: Post[];
+  DraftPosts: Post[];
 };
 export type PostInput = {
   text: string;
   providers: Platform[];
+  connectionIds?: string[];
+  draft?: boolean;
+  useQueue?: boolean;
   scheduleAt?: string;
   mediaKeys: string[];
   platformContent?: Partial<
@@ -157,7 +163,8 @@ export type QueryStateProps = {
   retry: () => void;
 };
 export type PostListProps = {
-  posts: Post[];
+  groups: Post[][];
+  view?: "list" | "cards";
   compact?: boolean;
   empty?: string;
 };

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { cn } from "cn";
 
@@ -6,7 +6,6 @@ import { Icon } from "@/components/ui/icon";
 import { isVideoKey, mediaUrl } from "@/lib/api";
 import type { Post } from "@/lib/types";
 
-/** One uploaded image or video, cropped to fill its box. */
 export function MediaThumb({
   mediaKey,
   className,
@@ -58,12 +57,14 @@ export function MediaThumb({
 export function PostVisual({
   post,
   className,
+  badge,
 }: {
   post: Post;
   className?: string;
+  badge?: ReactNode;
 }) {
   const [first] = post.mediaKeys;
-  if (!first)
+  if (!first && badge === undefined)
     return (
       <span
         className={cn(
@@ -76,10 +77,20 @@ export function PostVisual({
     );
   return (
     <span className={cn("relative size-14 shrink-0", className)}>
-      <MediaThumb mediaKey={first} className="size-full rounded-xl" />
-      <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-md bg-white ring-1 ring-border">
-        <Icon name={post.provider} size={12} />
-      </span>
+      {first ? (
+        <MediaThumb mediaKey={first} className="size-full rounded-xl" />
+      ) : (
+        <span className="grid size-full place-items-center rounded-xl bg-secondary text-muted-foreground">
+          <Icon name={badge === null ? "layers" : "image"} size={20} />
+        </span>
+      )}
+      {badge === undefined ? (
+        <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-md bg-white ring-1 ring-border">
+          <Icon name={post.provider} size={12} />
+        </span>
+      ) : (
+        badge
+      )}
       {post.mediaKeys.length > 1 && (
         <span className="absolute top-1 right-1 rounded-full bg-black/60 px-1.5 text-[10px] leading-4 text-white tabular-nums backdrop-blur-sm">
           +{post.mediaKeys.length - 1}
@@ -89,26 +100,26 @@ export function PostVisual({
   );
 }
 
-/** Up to four media tiles for a post card. */
 export function MediaGrid({ keys }: { keys: string[] }) {
   if (!keys.length) return null;
   const shown = keys.slice(0, 4);
   return (
     <div
       className={cn(
-        "grid gap-1.5",
-        shown.length === 1 ? "max-w-sm grid-cols-1" : "max-w-md grid-cols-2"
+        "grid aspect-video w-full max-w-sm gap-1.5",
+        shown.length > 1 && "grid-cols-2",
+        shown.length > 2 && "grid-rows-2"
       )}
     >
       {shown.map((key, index) => (
-        <span key={key} className="relative">
-          <MediaThumb
-            mediaKey={key}
-            className={cn(
-              "rounded-xl",
-              shown.length === 1 ? "aspect-video" : "aspect-square"
-            )}
-          />
+        <span
+          key={key}
+          className={cn(
+            "relative min-h-0 min-w-0",
+            shown.length === 3 && index === 0 && "row-span-2"
+          )}
+        >
+          <MediaThumb mediaKey={key} className="size-full rounded-xl" />
           {index === 3 && keys.length > 4 && (
             <span className="absolute inset-0 grid place-items-center rounded-xl bg-black/50 text-sm text-white tabular-nums">
               +{keys.length - 4}

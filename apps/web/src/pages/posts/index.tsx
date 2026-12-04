@@ -3,14 +3,16 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { CreatePostButton } from "@/components/posts/composer";
+import { postState, type PostView } from "@/components/posts/post-group";
 import { FilterTabs } from "@/components/ui/filter-tabs";
-import { PostList, postState, QueryState } from "@/components/workspace/common";
+import { PostList, QueryState } from "@/components/workspace/common";
+import { earliest, groupPosts, postTime } from "@/lib/groups";
 import { queries } from "@/lib/query";
 import type { Post } from "@/lib/types";
 
 import { PageLayout } from "../page-layout";
 
-type Filter = "ALL" | "UPCOMING" | "POSTED" | "FAILED";
+type Filter = "ALL" | "UPCOMING" | "POSTED" | "FAILED" | "DRAFTS";
 
 const FILTERS: Record<
   Filter,
@@ -36,20 +38,30 @@ const FILTERS: Record<
     match: (post) => postState(post) === "failed",
     empty: "No failed posts. Nice.",
   },
+  DRAFTS: {
+    label: "Drafts",
+    match: (post) => postState(post) === "draft",
+    empty: "No drafts saved.",
+  },
 };
 
-const timeOf = (post: Post) =>
-  new Date(post.scheduledFor || post.createdAt).getTime();
+const VIEW_KEY = "posts-view";
 
 export default function PostsPage() {
   const posts = useQuery(queries.posts());
   const [filter, setFilter] = useState<Filter>("ALL");
-  const all = posts.data ?? [];
-  const shown = all
-    .filter(FILTERS[filter].match)
-    .sort((a, b) =>
-      filter === "UPCOMING" ? timeOf(a) - timeOf(b) : timeOf(b) - timeOf(a)
-    );
+  const [view, setView] = useState<PostView>(() =>
+    localStorage.getItem(VIEW_KEY) === "cards" ? "cards" : "list"
+  );
+  const all = groupPosts(posts.data ?? []);
+  const matching = (key: Filter) =>
+    all.filter((group) => group.some(FILTERS[key].match));
+  const shown = matching(filter).sort((a, b) =>
+    filter === "UPCOMING"
+      ? earliest(a.filter(FILTERS.UPCOMING.match)) -
+        earliest(b.filter(FILTERS.UPCOMING.match))
+      : Math.max(...b.map(postTime)) - Math.max(...a.map(postTime))
+  );
 
   return (
     <PageLayout
@@ -58,18 +70,30 @@ export default function PostsPage() {
       actions={<CreatePostButton />}
     >
       <div className="space-y-4">
-        <FilterTabs
-          label="Filter posts"
-          value={filter}
-          onChange={setFilter}
-          options={(Object.keys(FILTERS) as Filter[]).map((key) => ({
-            key,
-            label: FILTERS[key].label,
-            count: posts.isSuccess
-              ? all.filter(FILTERS[key].match).length
-              : undefined,
-          }))}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <FilterTabs
+            label="Filter posts"
+            value={filter}
+            onChange={setFilter}
+            options={(Object.keys(FILTERS) as Filter[]).map((key) => ({
+              key,
+              label: FILTERS[key].label,
+              count: posts.isSuccess ? matching(key).length : undefined,
+            }))}
+          />
+          <FilterTabs
+            label="Layout"
+            value={view}
+            onChange={(value) => {
+              localStorage.setItem(VIEW_KEY, value);
+              setView(value);
+            }}
+            options={[
+              { key: "list", label: "List" },
+              { key: "cards", label: "Cards" },
+            ]}
+          />
+        </div>
         <QueryState
           loadingLabel="Loading your posts"
           pending={posts.isPending}
@@ -77,7 +101,7 @@ export default function PostsPage() {
           retry={() => posts.refetch()}
         />
         {posts.isSuccess && (
-          <PostList posts={shown} empty={FILTERS[filter].empty} />
+          <PostList groups={shown} view={view} empty={FILTERS[filter].empty} />
         )}
       </div>
     </PageLayout>

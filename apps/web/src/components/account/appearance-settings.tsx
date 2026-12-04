@@ -1,5 +1,7 @@
 import { Palette } from "@keyline-icons/react/duotone";
+
 import { ThemeSwitch } from "@/components/theme-switch";
+
 export function AppearanceSettings() {
   return (
     <section

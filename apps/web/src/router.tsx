@@ -18,6 +18,7 @@ const ContactPage = lazy(() => import("./pages/contact"));
 const DashboardPage = lazy(() => import("./pages/dashboard"));
 const PostsPage = lazy(() => import("./pages/posts"));
 const CreatePage = lazy(() => import("./pages/posts/create"));
+const BulkPage = lazy(() => import("./pages/posts/bulk"));
 const SchedulePage = lazy(() => import("./pages/posts/schedule"));
 const ConnectionsPage = lazy(() => import("./pages/account/connections"));
 const SettingsPage = lazy(() => import("./pages/account/settings"));
@@ -58,6 +59,7 @@ export const router = createBrowserRouter([
           { path: "/dashboard", element: <DashboardPage /> },
           { path: "/posts", element: <PostsPage /> },
           { path: "/create", element: <CreatePage /> },
+          { path: "/bulk", element: <BulkPage /> },
           { path: "/schedule", element: <SchedulePage /> },
           { path: "/settings", element: <SettingsPage /> },
           { path: "/connections", element: <ConnectionsPage /> },

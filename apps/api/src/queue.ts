@@ -40,15 +40,38 @@ async function processPost(db: PrismaClient, env: Bindings, job: PostJob) {
   const post = await db.post.findFirst({
     where: { id: job.postId, userId: job.userId },
   });
-  if (!post || post.status === "SUCCESS") return;
+  if (
+    !post ||
+    post.status === "SUCCESS" ||
+    post.status === "DRAFT" ||
+    (job.jobId ?? null) !== (post.jobId ?? null)
+  )
+    return;
+  if (post.scheduledFor) {
+    const remainingSeconds = Math.floor(
+      (new Date(post.scheduledFor).getTime() - Date.now()) / 1000
+    );
+    if (remainingSeconds > 0) {
+      await env.CROSSPOSTHUB_QUEUE.send(job, {
+        delaySeconds: Math.min(43_200, remainingSeconds),
+      });
+      return;
+    }
+  }
+  const mediaKeys = (post.mediaKeys as string[] | null) ?? [];
 
-  const account = await getPublishingAccount(db, env, job);
+  const account = await getPublishingAccount(
+    db,
+    env,
+    job,
+    post.connectionId ?? null
+  );
 
   await crossposthubFor(env).publish({
     provider: job.provider,
     account,
-    text: job.postText,
-    media: job.mediaKeys.map((key) => ({
+    text: post.text ?? "",
+    media: mediaKeys.map((key) => ({
       async open() {
         if (!key.startsWith(`media/${job.userId}/`))
           throw new PublishError("Invalid media key for post owner");
@@ -111,19 +134,6 @@ export async function consumePosts(
     await Promise.all(
       batch.messages.slice(offset, offset + 2).map(async (message) => {
         try {
-          if (message.body.scheduledFor) {
-            const remainingSeconds = Math.floor(
-              (new Date(message.body.scheduledFor).getTime() - Date.now()) /
-                1000
-            );
-            if (remainingSeconds > 0) {
-              await env.CROSSPOSTHUB_QUEUE.send(message.body, {
-                delaySeconds: Math.min(43_200, remainingSeconds),
-              });
-              message.ack();
-              return;
-            }
-          }
           await processPost(db, env, message.body);
           message.ack();
         } catch (error) {

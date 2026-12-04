@@ -11,7 +11,9 @@ import { Icon } from "@/components/ui/icon";
 import { PostList, QueryState } from "@/components/workspace/common";
 import { authClient } from "@/lib/auth-client";
 import { CHANNELS } from "@/lib/constants";
+import { earliest, groupPosts } from "@/lib/groups";
 import { queries } from "@/lib/query";
+import type { Post } from "@/lib/types";
 
 import { PageLayout } from "../page-layout";
 
@@ -23,12 +25,14 @@ export default function DashboardPage() {
   const recent = [...rows].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
-  const upcoming = rows
-    .filter((post) => post.isScheduled && post.status === "PENDING")
+  const isUpcoming = (post: Post) =>
+    post.isScheduled && post.status === "PENDING";
+  const upcoming = rows.filter(isUpcoming);
+  const upNext = groupPosts(rows)
+    .filter((group) => group.some(isUpcoming))
     .sort(
       (a, b) =>
-        new Date(a.scheduledFor || a.createdAt).getTime() -
-        new Date(b.scheduledFor || b.createdAt).getTime()
+        earliest(a.filter(isUpcoming)) - earliest(b.filter(isUpcoming))
     );
   const channels = CHANNELS.filter((channel) => !channel.locked);
   const connected = new Set(
@@ -115,7 +119,7 @@ export default function DashboardPage() {
               error={posts.error}
               retry={() => posts.refetch()}
             />
-            {posts.isSuccess && <PostList posts={recent} compact />}
+            {posts.isSuccess && <PostList groups={groupPosts(recent)} compact />}
           </Panel>
 
           <Panel
@@ -134,7 +138,7 @@ export default function DashboardPage() {
             )}
             {posts.isSuccess &&
               (upcoming.length ? (
-                <PostList posts={upcoming.slice(0, 3)} />
+                <PostList groups={upNext.slice(0, 3)} />
               ) : (
                 <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-12 text-center">
                   <Icon

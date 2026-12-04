@@ -81,6 +81,7 @@ export default function PrivacyPage() {
             "Cloudflare, which hosts the app, its database and your uploaded media.",
             "Dodo Payments, which processes subscriptions and payments.",
             "Google, if you choose Google sign-in.",
+            "Anthropic, only when you press “Adapt for each platform”: the caption text and the platforms you chose are sent to generate suggestions. Nothing is sent otherwise, and suggestions are never posted without your review.",
             "Authorities, when the law requires it.",
           ]}
         />

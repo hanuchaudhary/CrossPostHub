@@ -16,7 +16,6 @@ function fixture(overrides: Partial<PostJob> = {}, attempts = 1) {
     provider: "twitter",
     response: { id: "published-1" },
   });
-  db.post.findFirst.mockResolvedValue({ id: "post-1", status: "PENDING" });
   const account = spyOn(
     accountModule,
     "getPublishingAccount",
@@ -31,6 +30,14 @@ function fixture(overrides: Partial<PostJob> = {}, attempts = 1) {
     mediaKeys: [],
     ...overrides,
   };
+  db.post.findFirst.mockResolvedValue({
+    id: "post-1",
+    status: "PENDING",
+    text: body.postText,
+    mediaKeys: body.mediaKeys,
+    scheduledFor: body.scheduledFor ? new Date(body.scheduledFor) : null,
+    jobId: null,
+  });
   const message = {
     body,
     attempts,
@@ -55,7 +62,12 @@ test("queue publishes with owned credentials, persists success, notifies, and ac
   expect(h.db.post.findFirst).toHaveBeenCalledWith({
     where: { id: "post-1", userId: "user-1" },
   });
-  expect(h.account).toHaveBeenCalledWith(asPrisma(h.db), h.env, h.message.body);
+  expect(h.account).toHaveBeenCalledWith(
+    asPrisma(h.db),
+    h.env,
+    h.message.body,
+    null,
+  );
   expect(h.publish).toHaveBeenCalledWith({
     provider: "twitter",
     account: { accountId: "account-1", accessToken: "test-token" },
@@ -72,6 +84,39 @@ test("queue publishes with owned credentials, persists success, notifies, and ac
   });
   expect(h.message.ack).toHaveBeenCalledTimes(1);
   expect(h.message.retry).not.toHaveBeenCalled();
+});
+
+test("queue publishes from the account stored on the post row", async () => {
+  const h = fixture();
+  h.db.post.findFirst.mockResolvedValue({
+    id: "post-1",
+    status: "PENDING",
+    connectionId: "connection-2",
+  });
+  await h.consume();
+  expect(h.account).toHaveBeenCalledWith(
+    asPrisma(h.db),
+    h.env,
+    h.message.body,
+    "connection-2",
+  );
+});
+
+test("queue ignores drafts", async () => {
+  const h = fixture();
+  h.db.post.findFirst.mockResolvedValue({
+    id: "post-1",
+    status: "DRAFT",
+    text: "Hello",
+    mediaKeys: [],
+    scheduledFor: null,
+    jobId: null,
+  });
+  await h.consume();
+  expect(h.publish).not.toHaveBeenCalled();
+  expect(h.CROSSPOSTHUB_QUEUE.send).not.toHaveBeenCalled();
+  expect(h.db.post.update).not.toHaveBeenCalled();
+  expect(h.message.ack).toHaveBeenCalledTimes(1);
 });
 
 for (const post of [null, { id: "post-1", status: "SUCCESS" }]) {
@@ -93,9 +138,57 @@ test("queue re-enqueues future jobs with capped delays", async () => {
   expect(h.CROSSPOSTHUB_QUEUE.send).toHaveBeenCalledWith(h.message.body, {
     delaySeconds: 43_200,
   });
-  expect(h.db.post.findFirst).not.toHaveBeenCalled();
   expect(h.publish).not.toHaveBeenCalled();
   expect(h.message.ack).toHaveBeenCalledTimes(1);
+});
+
+test("queue waits for the time on the post row, not the message", async () => {
+  const h = fixture({
+    scheduledFor: new Date(Date.now() - 60_000).toISOString(),
+  });
+  h.db.post.findFirst.mockResolvedValue({
+    id: "post-1",
+    status: "PENDING",
+    text: "Hello",
+    mediaKeys: [],
+    scheduledFor: new Date(Date.now() + 3_600_000),
+    jobId: null,
+  });
+  await h.consume();
+  expect(h.publish).not.toHaveBeenCalled();
+  expect(h.CROSSPOSTHUB_QUEUE.send).toHaveBeenCalledTimes(1);
+  expect(h.message.ack).toHaveBeenCalledTimes(1);
+});
+
+test("queue drops a message whose job was replaced by a reschedule", async () => {
+  const h = fixture({ jobId: "old-job" });
+  h.db.post.findFirst.mockResolvedValue({
+    id: "post-1",
+    status: "PENDING",
+    text: "Hello",
+    mediaKeys: [],
+    scheduledFor: null,
+    jobId: "new-job",
+  });
+  await h.consume();
+  expect(h.publish).not.toHaveBeenCalled();
+  expect(h.CROSSPOSTHUB_QUEUE.send).not.toHaveBeenCalled();
+  expect(h.db.post.update).not.toHaveBeenCalled();
+  expect(h.message.ack).toHaveBeenCalledTimes(1);
+});
+
+test("queue publishes the edited text and media from the post row", async () => {
+  const h = fixture({ jobId: "job-1" });
+  h.db.post.findFirst.mockResolvedValue({
+    id: "post-1",
+    status: "PENDING",
+    text: "Edited",
+    mediaKeys: [],
+    scheduledFor: null,
+    jobId: "job-1",
+  });
+  await h.consume();
+  expect(h.publish.mock.calls[0]![0]).toMatchObject({ text: "Edited" });
 });
 
 test("queue publishes schedules that are already due", async () => {

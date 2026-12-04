@@ -7,7 +7,7 @@ export type PricingPlan = {
   cta: string;
   popular: boolean;
   features: readonly string[];
-  limits: { posts: number | null; scheduled: number | null };
+  limits: { posts: number | null; scheduled: number | null; aiCaptions: number };
 };
 
 export const PRICING_PLANS: readonly PricingPlan[] = [
@@ -24,7 +24,7 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
       "Connect your social accounts",
       "One workspace for your content",
     ],
-    limits: { posts: 25, scheduled: 5 },
+    limits: { posts: 25, scheduled: 5, aiCaptions: 0 },
   },
   {
     id: "pro",
@@ -36,10 +36,11 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     features: [
       "60 posts per month",
       "20 scheduled posts per month",
+      "100 AI caption rewrites per month",
       "Connect your social accounts",
       "One workspace for your content",
     ],
-    limits: { posts: 60, scheduled: 20 },
+    limits: { posts: 60, scheduled: 20, aiCaptions: 100 },
   },
   {
     id: "premium",
@@ -51,10 +52,11 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     features: [
       "Unlimited posts",
       "Unlimited scheduled posts",
+      "500 AI caption rewrites per month",
       "Connect your social accounts",
       "One workspace for your content",
     ],
-    limits: { posts: null, scheduled: null },
+    limits: { posts: null, scheduled: null, aiCaptions: 500 },
   },
 ];
 

@@ -121,6 +121,18 @@ export class MediaUploadManager {
         this.changed();
       });
   }
+  seed(file: File, key: string) {
+    if (this.closed) return;
+    this.retained.add(key);
+    this.entries.set(file, {
+      file,
+      key,
+      status: "uploaded",
+      progress: 100,
+      controller: new AbortController(),
+    });
+    this.changed();
+  }
   retry(file: File) {
     const entry = this.entries.get(file);
     if (!entry || entry.status !== "error") return;
@@ -159,7 +171,8 @@ export class MediaUploadManager {
 
 export function useMediaUploads(
   upload: Upload,
-  remove: (key: string) => Promise<unknown>
+  remove: (key: string) => Promise<unknown>,
+  seeded?: ReadonlyMap<File, string>
 ) {
   const [entries, setEntries] = useState(new Map<File, MediaUploadState>());
   const manager = useRef<MediaUploadManager | null>(null);
@@ -168,11 +181,12 @@ export function useMediaUploads(
       setEntries(uploads.snapshot())
     );
     manager.current = uploads;
+    seeded?.forEach((key, file) => uploads.seed(file, key));
     return () => {
       manager.current = null;
       uploads.dispose();
     };
-  }, [upload, remove]);
+  }, [upload, remove, seeded]);
   return {
     entries,
     start: (files: readonly File[]) =>

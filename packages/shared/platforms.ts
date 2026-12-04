@@ -219,3 +219,5 @@ export function contentProblem(
     return `Your ${name} caption is too long.`;
   return mediaProblem(platform, media);
 }
+
+export const MAX_SCHEDULE_DAYS = 30;

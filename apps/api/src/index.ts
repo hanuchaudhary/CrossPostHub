@@ -7,9 +7,11 @@ import { consumePosts } from "./queue";
 import type { Bindings, PostJob } from "./types";
 import { apiCors } from "./middleware/cors";
 import { handleError, handleNotFound } from "./middleware/error-handler";
+import ai from "./routes/ai";
 import notifications from "./routes/notifications";
 import payment from "./routes/payment";
 import posts from "./routes/posts";
+import slots from "./routes/slots";
 import media from "./routes/media";
 import user from "./routes/user";
 import {
@@ -47,6 +49,8 @@ app.route("/api/payment", payment);
 app.route("/api/post", social);
 app.route("/api/post", posts);
 app.route("/api/media", media);
+app.route("/api/slots", slots);
+app.route("/api/ai", ai);
 app.route("/api", user);
 
 export default {

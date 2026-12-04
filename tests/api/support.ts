@@ -21,6 +21,7 @@ function delegate() {
     findUnique: operation(),
     findUniqueOrThrow: operation(),
     create: operation(),
+    createMany: operation(),
     update: operation(),
     updateMany: operation(),
     delete: operation(),
@@ -39,6 +40,8 @@ export function database() {
     user: delegate(),
     transaction: delegate(),
     subscription: delegate(),
+    postingSlot: delegate(),
+    aiUsage: delegate(),
   };
 }
 export type TestDatabase = ReturnType<typeof database>;

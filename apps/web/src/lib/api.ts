@@ -1,5 +1,7 @@
 import axios from "axios";
 
+import type { PostingSlot } from "@repo/shared/slots";
+
 import type { SocialConnection } from "./api/post";
 import { authClient } from "./auth-client";
 import { getChannel } from "./constants";
@@ -8,6 +10,7 @@ import type {
   ConnectedAccount,
   NotificationsResponse,
   OverviewResponse,
+  Platform,
   Post,
   PostGroups,
   PostInput,
@@ -40,6 +43,9 @@ export const getAllPosts = async () => {
 export const createPost = async ({
   text,
   providers,
+  connectionIds,
+  draft,
+  useQueue,
   scheduleAt,
   mediaKeys,
   platformContent,
@@ -54,12 +60,35 @@ export const createPost = async ({
   const form = new FormData();
   form.set("postText", text);
   form.set("providers", JSON.stringify(providers));
+  if (connectionIds) form.set("connectionIds", JSON.stringify(connectionIds));
   form.set("mediaKeys", JSON.stringify(mediaKeys));
   if (platformContent)
     form.set("platformContent", JSON.stringify(platformContent));
+  if (draft) form.set("draft", "true");
+  if (useQueue) form.set("useQueue", "true");
   if (scheduleAt) form.set("scheduleAt", scheduleAt);
   return (await api.post("/post", form)).data;
 };
+export const updatePost = async (
+  id: string,
+  changes: { text?: string; mediaKeys?: string[]; scheduledAt?: string }
+) => (await api.patch(`/post/${encodeURIComponent(id)}`, changes)).data;
+export const deletePost = async (id: string) =>
+  (await api.delete(`/post/${encodeURIComponent(id)}`)).data;
+export const adaptCaptions = async (text: string, platforms: Platform[]) =>
+  (
+    await api.post<{
+      captions: Partial<Record<Platform, string>>;
+      dropped: Platform[];
+    }>("/ai/captions", { text, platforms })
+  ).data;
+export const getSlots = async () =>
+  (await api.get<{ slots: PostingSlot[] }>("/slots")).data.slots;
+export const saveSlots = async (slots: PostingSlot[]) =>
+  (await api.put<{ slots: PostingSlot[] }>("/slots", { slots })).data.slots;
+
+export const retryPost = async (id: string) =>
+  (await api.post(`/post/${encodeURIComponent(id)}/retry`)).data;
 export const uploadMedia = async (
   file: File,
   options: {

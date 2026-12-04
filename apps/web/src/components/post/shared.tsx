@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 
 import { iconInvert, PROVIDERS } from "./use-social";
 
-export const MAX_SCHEDULE_DAYS = 30;
+export { MAX_SCHEDULE_DAYS } from "@repo/shared/platforms";
 
 export const FULL_PAGE_DIALOG =
   "h-[calc(100dvh-2rem)] max-h-none w-[calc(100vw-2rem)] max-w-none sm:max-w-none";
@@ -217,7 +217,7 @@ export function Segment<T extends string | boolean>({
 }: {
   label: string;
   value: T;
-  options: readonly { id: T; label: string }[];
+  options: readonly { id: T; label: ReactNode; name?: string }[];
   onChange: (value: T) => void;
 }) {
   return (

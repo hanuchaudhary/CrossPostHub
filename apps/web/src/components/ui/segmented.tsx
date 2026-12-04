@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 
 import { LayoutGroup, motion } from "motion/react";
 
@@ -16,7 +16,7 @@ export function Segmented<T extends string | boolean>({
 }: {
   label: string;
   value: T;
-  options: readonly { id: T; label: string }[];
+  options: readonly { id: T; label: ReactNode; name?: string }[];
   onChange: (value: T) => void;
   role?: "radiogroup" | "tablist";
   className?: string;
@@ -32,7 +32,7 @@ export function Segmented<T extends string | boolean>({
         aria-label={label}
         onMouseLeave={() => setHovered(null)}
         className={cn(
-          "relative flex w-fit rounded-lg bg-secondary/60 p-0.5 ring-1 ring-border/60",
+          "relative flex w-fit max-w-full flex-wrap rounded-lg bg-secondary/60 p-0.5 ring-1 ring-border/60",
           className
         )}
       >
@@ -44,13 +44,16 @@ export function Segmented<T extends string | boolean>({
               key={key}
               type="button"
               role={item}
+              aria-label={option.name}
+              title={option.name}
               aria-checked={item === "radio" ? active : undefined}
               aria-selected={item === "tab" ? active : undefined}
               onClick={() => onChange(option.id)}
               onMouseEnter={() => setHovered(key)}
               onFocus={() => setHovered(key)}
               className={cn(
-                "relative cursor-pointer rounded-md px-2.5 py-1 text-xs whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                option.name ? "px-2" : "px-2.5",
+                "relative cursor-pointer rounded-md py-1 text-xs whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
                 active
                   ? "text-foreground"
                   : "text-muted-foreground hover:text-foreground"
@@ -59,6 +62,7 @@ export function Segmented<T extends string | boolean>({
               {hovered === key && (
                 <motion.span
                   layoutId="hover"
+                  layoutDependency={hovered}
                   className="absolute inset-0 rounded-md bg-foreground/5"
                   transition={SPRING}
                 />
@@ -66,6 +70,7 @@ export function Segmented<T extends string | boolean>({
               {active && (
                 <motion.span
                   layoutId="active"
+                  layoutDependency={value}
                   className="absolute inset-0 rounded-md bg-background ring-1 ring-border"
                   transition={SPRING}
                 />

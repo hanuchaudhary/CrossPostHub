@@ -6,6 +6,7 @@ import {
   getBillingUsage,
   getNotifications,
   getOverview,
+  getSlots,
   getSubscription,
 } from "./api";
 
@@ -22,6 +23,7 @@ export const queryKeys = {
   notifications: ["notifications"] as const,
   subscription: ["subscription"] as const,
   billingUsage: ["billingUsage"] as const,
+  slots: ["slots"] as const,
 };
 export const queries = {
   billingUsage: () =>
@@ -49,6 +51,7 @@ export const queries = {
       queryKey: queryKeys.subscription,
       queryFn: getSubscription,
     }),
+  slots: () => queryOptions({ queryKey: queryKeys.slots, queryFn: getSlots }),
 };
 export const mutationKeys = {
   createPost: ["createPost"],

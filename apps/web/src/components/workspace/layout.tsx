@@ -51,6 +51,7 @@ const groups: { label?: string; links: NavLink[] }[] = [
     label: "Social",
     links: [
       { to: "/create", name: "Create", icon: "edit", compose: true },
+      { to: "/bulk", name: "Bulk post", icon: "image" },
       { to: "/schedule", name: "Calendar", icon: "calendar" },
       { to: "/connections", name: "Social accounts", icon: "share" },
     ],

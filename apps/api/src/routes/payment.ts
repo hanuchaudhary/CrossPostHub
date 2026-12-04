@@ -96,11 +96,16 @@ app.get("/usage", async (c) => {
       orderBy: { updatedAt: "desc" },
     }),
     db.post.count({
-      where: { userId: user.id, createdAt: { gte: periodStart, lt: resetsAt } },
+      where: {
+        userId: user.id,
+        status: { not: "DRAFT" },
+        createdAt: { gte: periodStart, lt: resetsAt },
+      },
     }),
     db.post.count({
       where: {
         userId: user.id,
+        status: { not: "DRAFT" },
         isScheduled: true,
         createdAt: { gte: periodStart, lt: resetsAt },
       },

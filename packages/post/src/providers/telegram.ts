@@ -55,7 +55,14 @@ async function telegram<T>(
 }
 
 export function telegramChat(value: string) {
-  const raw = value.trim().replace(/^https?:\/\/t\.me\//, "");
+  const raw = value
+    .trim()
+    .replace(/^https?:\/\//, "")
+    .replace(/^(?:www\.)?(?:t|telegram)\.me\//, "");
+  if (raw.startsWith("+") || raw.startsWith("joinchat/"))
+    throw new Error(
+      "Invite links don't work. Use the channel's @username, or for a private channel its ID (-100…) from the address bar in web.telegram.org"
+    );
   if (/^-?\d+$/.test(raw)) return raw;
   const name = raw.replace(/^@/, "");
   if (!/^[A-Za-z0-9_]{5,32}$/.test(name))
@@ -79,10 +86,16 @@ export class Telegram extends Provider<TelegramConfig> {
 
   async chat(value: string) {
     if (!this.config.botToken) throw this.invalid("Telegram is not configured yet");
+    let chatId: string;
+    try {
+      chatId = telegramChat(value);
+    } catch (error) {
+      throw this.invalid((error as Error).message);
+    }
     let chat: Chat;
     try {
       chat = await telegram<Chat>(this.config.botToken, "getChat", {
-        chat_id: telegramChat(value),
+        chat_id: chatId,
       });
     } catch {
       throw this.invalid("The bot can't see that channel. Add it as an admin first");

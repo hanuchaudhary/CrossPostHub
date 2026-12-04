@@ -186,10 +186,12 @@ for (const [planId, postsLimit, scheduledLimit] of [
     expect(end.getTime()).toBeGreaterThan(start.getTime());
     expect(h.db.post.count.mock.calls[0]![0].where).toEqual({
       userId: "user-1",
+      status: { not: "DRAFT" },
       createdAt: { gte: start, lt: end },
     });
     expect(h.db.post.count.mock.calls[1]![0].where).toEqual({
       userId: "user-1",
+      status: { not: "DRAFT" },
       isScheduled: true,
       createdAt: { gte: start, lt: end },
     });

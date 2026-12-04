@@ -33,6 +33,7 @@ enum PostStatus {
   PENDING
   FAILED
   SUCCESS
+  DRAFT
 }
 
 model User {
@@ -54,6 +55,8 @@ model User {
   notifications   Notification[]
   subscriptions   Subscription[]
   generatedImages GeneratedImage[]
+  postingSlots    PostingSlot[]
+  aiUsage         AiUsage[]
 }
 
 model Session {
@@ -103,6 +106,9 @@ model Post {
   id           String     @id @default(cuid())
   text         String?
   provider     String?
+  connectionId String?
+  jobId        String?
+  groupId      String?
   userId       String
   mediaKeys    Json
   scheduledFor DateTime?
@@ -233,4 +239,24 @@ model SocialConnectState {
   createdAt    DateTime       @default(now())
 
   @@index([expiresAt])
+}
+
+model PostingSlot {
+  id       String @id @default(cuid())
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weekday  Int
+  minute   Int
+  timeZone String
+
+  @@unique([userId, weekday, minute])
+}
+
+model AiUsage {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
