@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./pricing": "./pricing.ts",
-    "./platforms": "./platforms.ts"
+    "./platforms": "./platforms.ts",
+    "./slots": "./slots.ts"
   }
 }

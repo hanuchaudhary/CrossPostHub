@@ -21,7 +21,7 @@ export function MarqueeHero() {
         {imgs.map((img, i) => (
           <div
             key={i}
-            className="w-14 h-full hover:scale-150 duration-300 ease-in-out"
+            className="w-14 h-full transition-transform duration-200 ease-out hover:scale-150 motion-reduce:transition-none"
           >
             <img
               src={img.src}

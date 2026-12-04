@@ -1,14 +1,10 @@
-import { cn } from "cn";
-
 import LatticeLoader, {
   type LatticeLoaderProps,
 } from "@/components/LatticeLoader";
 import { CreatePostButton } from "@/components/posts/composer";
-import { PostVisual } from "@/components/posts/post-media";
-import { getChannel } from "@/lib/constants";
+import { PostCollection } from "@/components/posts/post-group";
 import type {
   PageHeadingProps,
-  Post,
   PostListProps,
   QueryStateProps,
 } from "@/lib/types";
@@ -121,59 +117,13 @@ export function QueryState({
     );
   return null;
 }
-const STATUS = {
-  scheduled: { label: "Scheduled", tone: "text-muted-foreground" },
-  posting: { label: "Posting…", tone: "text-amber-600 dark:text-amber-400" },
-  posted: { label: "Posted", tone: "text-lime-600 dark:text-lime-400" },
-  failed: { label: "Failed", tone: "text-destructive" },
-};
-
-export const postState = (post: Post) =>
-  post.status === "SUCCESS"
-    ? "posted"
-    : post.status === "FAILED"
-      ? "failed"
-      : post.isScheduled
-        ? "scheduled"
-        : "posting";
-
-const whenOf = (post: Post) =>
-  new Date(post.scheduledFor || post.createdAt).toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-
-export function PostRow({ post }: { post: Post }) {
-  const status = STATUS[postState(post)];
-  return (
-    <li className="flex items-center gap-4 rounded-2xl p-1.5 pr-4 transition-colors hover:bg-secondary/40 hover:ring-1 hover:ring-secondary">
-      <PostVisual post={post} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">
-          {post.text ||
-            (post.mediaKeys.length ? "A picture worth sharing" : "Empty post")}
-        </p>
-        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-          <span>{getChannel(post.provider)?.name ?? post.provider}</span>
-          <span aria-hidden="true">·</span>
-          <span className="tabular-nums">{whenOf(post)}</span>
-        </p>
-      </div>
-      <span className={cn("shrink-0 text-xs", status.tone)}>
-        {status.label}
-      </span>
-    </li>
-  );
-}
-
 export function PostList({
-  posts,
+  groups,
+  view,
   compact = false,
   empty = "Create your first post and start a little momentum.",
 }: PostListProps) {
-  if (!posts.length)
+  if (!groups.length)
     return (
       <div className="flex flex-col items-center gap-3 rounded-3xl border border-dashed px-6 py-20 text-center">
         <Icon name="layers" size={32} className="text-muted-foreground" />
@@ -182,10 +132,9 @@ export function PostList({
       </div>
     );
   return (
-    <ul className="space-y-1">
-      {posts.slice(0, compact ? 5 : undefined).map((post) => (
-        <PostRow key={post.id} post={post} />
-      ))}
-    </ul>
+    <PostCollection
+      groups={groups.slice(0, compact ? 5 : undefined)}
+      view={view}
+    />
   );
 }

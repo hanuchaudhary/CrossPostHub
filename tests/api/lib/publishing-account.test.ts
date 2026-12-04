@@ -123,3 +123,20 @@ test("publishing does not resolve another user's connection", async () => {
   h.db.socialConnection.findFirst.mockResolvedValue(null);
   await expect(h.resolve()).rejects.toThrow("not connected");
 });
+
+test("publishing uses exactly the account chosen for the post", async () => {
+  const h = await fixture();
+  await getPublishingAccount(asPrisma(h.db), h.env, h.job, "connection-1");
+  expect(h.db.socialConnection.findFirst).toHaveBeenCalledWith({
+    where: { id: "connection-1", userId: "user-1" },
+  });
+});
+
+test("publishing fails a post whose chosen account was removed instead of using another", async () => {
+  const h = await fixture();
+  h.db.socialConnection.findFirst.mockResolvedValue(null);
+  await expect(
+    getPublishingAccount(asPrisma(h.db), h.env, h.job, "connection-gone")
+  ).rejects.toMatchObject({ retryable: false });
+  expect(h.db.socialConnection.findFirst).toHaveBeenCalledTimes(1);
+});

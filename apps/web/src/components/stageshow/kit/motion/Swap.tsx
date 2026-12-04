@@ -19,7 +19,9 @@ export function Swap({ id, children, duration = 450, className, style, ...rest }
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
   // True while a swap's size transition runs: measuring then would cancel it
   const swapping = useRef(false)
-  swapping.current = !reduced && prev !== null
+  useLayoutEffect(() => {
+    swapping.current = !reduced && prev !== null
+  })
   if (shownId !== id) {
     // The old words keep the width they had, so they never rewrap as the box
     // narrows under them

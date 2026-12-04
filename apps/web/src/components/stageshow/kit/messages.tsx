@@ -1,4 +1,4 @@
-import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactElement, type ReactNode } from 'react'
+import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactElement, type ReactNode, useState } from 'react'
 import { useLook } from './looks'
 import { Roll } from './motion/Roll'
 import './messages.css'
@@ -135,10 +135,8 @@ export function Bubble({ avatar, from, typing = false, tail, source, tapback, cl
   const ref = useRef<HTMLDivElement>(null)
   const size = useRef<{ w: number; h: number } | null>(null)
   // Whether this bubble grew out of the typing dots (its words fade in as it grows)
-  const wasTyping = useRef(typing)
-  const grew = useRef(false)
-  if (wasTyping.current && !typing) grew.current = true
-  wasTyping.current = typing
+  const [growth, setGrowth] = useState({ typing, grew: false })
+  if (growth.typing !== typing) setGrowth({ typing, grew: growth.grew || (growth.typing && !typing) })
   // Morph: measure the bubble before and after the content changes, then ease
   // its box from the old size to the new
   useLayoutEffect(() => {
@@ -214,7 +212,7 @@ export function Bubble({ avatar, from, typing = false, tail, source, tapback, cl
   return (
     <div className={`ss-bubble-row${className ? ` ${className}` : ''}`} data-from={from} data-avatar={avatar ? '' : undefined} style={style}>
       {avatar && from !== 'me' && <span className="ss-bubble__avatar" aria-hidden>{avatar}</span>}
-      <div {...data} ref={ref} className="ss-bubble" data-arrived={arrived || undefined} data-source={source ? '' : undefined} data-tail={tail || undefined} data-typing={typing || undefined} data-grew={grew.current || undefined} data-tapback={tapback && tapback.show !== false ? '' : undefined}>
+      <div {...data} ref={ref} className="ss-bubble" data-arrived={arrived || undefined} data-source={source ? '' : undefined} data-tail={tail || undefined} data-typing={typing || undefined} data-grew={growth.grew || undefined} data-tapback={tapback && tapback.show !== false ? '' : undefined}>
         {tapback && (
           <span className="ss-tapback" data-show={tapback.show !== false || undefined} aria-hidden>
             <span className="ss-tapback__emoji">{tapback.emoji}</span>

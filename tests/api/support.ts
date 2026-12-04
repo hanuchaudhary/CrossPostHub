@@ -21,12 +21,14 @@ function delegate() {
     findUnique: operation(),
     findUniqueOrThrow: operation(),
     create: operation(),
+    createMany: operation(),
     update: operation(),
     updateMany: operation(),
     delete: operation(),
     deleteMany: operation(),
     count: operation(),
     upsert: operation(),
+    groupBy: operation(),
   };
 }
 export function database() {
@@ -36,9 +38,27 @@ export function database() {
     socialConnection: delegate(),
     socialConnectState: delegate(),
     notification: delegate(),
-    user: delegate(),
+    user: {
+      ...delegate(),
+      findUnique: mock(async (_input: any): Promise<any> => null),
+    },
     transaction: delegate(),
     subscription: delegate(),
+    postingSlot: delegate(),
+    aiUsage: delegate(),
+    session: delegate(),
+    announcement: delegate(),
+    contactMessage: delegate(),
+    $executeRaw: mock(async (..._input: any[]): Promise<number> => 0),
+    webhookEvent: {
+      ...delegate(),
+      findUnique: mock(async (_input: any): Promise<any> => null),
+      upsert: mock(async (_input: any): Promise<any> => ({})),
+    },
+    platformSetting: {
+      ...delegate(),
+      findMany: mock(async (_input: any): Promise<any> => []),
+    },
   };
 }
 export type TestDatabase = ReturnType<typeof database>;
@@ -55,7 +75,11 @@ export function bindings() {
       get: mock(async (_key: string): Promise<any> => null),
       head: mock(async (_key: string): Promise<any> => null),
       put: mock(async (_key: string, _body: unknown, _options?: unknown) => {}),
-      delete: mock(async (_key: string) => {}),
+      delete: mock(async (_key: string | string[]) => {}),
+      list: mock(async (_options?: unknown): Promise<any> => ({
+        objects: [],
+        truncated: false,
+      })),
     },
   };
   const env = {

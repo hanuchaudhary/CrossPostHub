@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 
 export type DitherColor = string | [number, number, number];
 export type DitherMode = 'bayer' | 'bayer4' | 'bayer2' | 'halftone' | 'lines' | 'crosshatch' | 'noise' | 'none';
@@ -345,59 +345,15 @@ const link = (gl: WebGL2RenderingContext, fragmentSource: string): Program | nul
 
 const toLinear = (value: number) => (value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4));
 
-const Dither = ({
-  waveSpeed = 0.05,
-  waveFrequency = 3,
-  waveAmplitude = 0.3,
-  waveColor = [0.5, 0.5, 0.5],
-  backgroundColor = [0, 0, 0],
-  colorNum = 4,
-  pixelSize = 2,
-  disableAnimation = false,
-  enableMouseInteraction = true,
-  mouseRadius = 1,
-  ditherMode = 'bayer',
-  palette,
-  scale = 1,
-  contrast = 1,
-  brightness = 0,
-  mouseEffect = 'erase',
-  mouseStrength = 1,
-  trail = 0.5,
-  clickRipple = true,
-  intro = true,
-  dpr,
-  className = '',
-  style
-}: DitherProps) => {
+/** Owns the WebGL context: sets it up once, then reads the latest settings each frame. */
+function useDitherRenderer(settings: Settings) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
-  const settings: Settings = {
-    waveSpeed,
-    waveFrequency,
-    waveAmplitude,
-    waveColor,
-    backgroundColor,
-    colorNum: Math.max(2, colorNum),
-    pixelSize: Math.max(1, pixelSize),
-    disableAnimation,
-    enableMouseInteraction,
-    mouseRadius: Math.max(0.001, mouseRadius),
-    mode: MODES[ditherMode] ?? 0,
-    palette: Array.isArray(palette) ? palette.filter(Boolean).slice(0, MAX_PALETTE) : [],
-    scale: Math.max(0.05, scale),
-    contrast,
-    brightness,
-    effect: EFFECTS[mouseEffect] ?? 0,
-    mouseStrength: Math.max(0, mouseStrength),
-    trail: clamp(trail, 0, 1),
-    clickRipple,
-    intro,
-    dpr
-  };
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  useLayoutEffect(() => {
+    settingsRef.current = settings;
+  });
 
   useEffect(() => {
     const container = containerRef.current;
@@ -724,6 +680,59 @@ const Dither = ({
   useEffect(() => {
     wakeRef.current?.();
   });
+
+  return { containerRef, canvasRef };
+}
+
+const Dither = ({
+  waveSpeed = 0.05,
+  waveFrequency = 3,
+  waveAmplitude = 0.3,
+  waveColor = [0.5, 0.5, 0.5],
+  backgroundColor = [0, 0, 0],
+  colorNum = 4,
+  pixelSize = 2,
+  disableAnimation = false,
+  enableMouseInteraction = true,
+  mouseRadius = 1,
+  ditherMode = 'bayer',
+  palette,
+  scale = 1,
+  contrast = 1,
+  brightness = 0,
+  mouseEffect = 'erase',
+  mouseStrength = 1,
+  trail = 0.5,
+  clickRipple = true,
+  intro = true,
+  dpr,
+  className = '',
+  style
+}: DitherProps) => {
+  const settings: Settings = {
+    waveSpeed,
+    waveFrequency,
+    waveAmplitude,
+    waveColor,
+    backgroundColor,
+    colorNum: Math.max(2, colorNum),
+    pixelSize: Math.max(1, pixelSize),
+    disableAnimation,
+    enableMouseInteraction,
+    mouseRadius: Math.max(0.001, mouseRadius),
+    mode: MODES[ditherMode] ?? 0,
+    palette: Array.isArray(palette) ? palette.filter(Boolean).slice(0, MAX_PALETTE) : [],
+    scale: Math.max(0.05, scale),
+    contrast,
+    brightness,
+    effect: EFFECTS[mouseEffect] ?? 0,
+    mouseStrength: Math.max(0, mouseStrength),
+    trail: clamp(trail, 0, 1),
+    clickRipple,
+    intro,
+    dpr
+  };
+  const { containerRef, canvasRef } = useDitherRenderer(settings);
 
   return (
     <div

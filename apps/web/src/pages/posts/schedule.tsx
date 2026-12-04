@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { QueryState } from "@/components/workspace/common";
+import { groupPosts } from "@/lib/groups";
 import { queries } from "@/lib/query";
 import type { Post } from "@/lib/types";
 
@@ -70,15 +71,20 @@ export default function SchedulePage() {
   }, []);
 
   const byDay = useMemo(() => {
-    const map = new Map<string, { post: Post; at: Date }[]>();
+    const days = new Map<string, Post[]>();
     for (const post of posts.data ?? []) {
-      const at = postDate(post);
-      const key = dayKey(at);
-      map.set(key, [...(map.get(key) ?? []), { post, at }]);
+      if (post.status === "DRAFT") continue;
+      const key = dayKey(postDate(post));
+      days.set(key, [...(days.get(key) ?? []), post]);
     }
-    for (const list of map.values())
-      list.sort((a, b) => a.at.getTime() - b.at.getTime());
-    return map;
+    return new Map(
+      [...days].map(([key, list]) => [
+        key,
+        groupPosts(
+          list.sort((a, b) => postDate(a).getTime() - postDate(b).getTime())
+        ),
+      ])
+    );
   }, [posts.data]);
 
   const today = startOfDay(now);
@@ -239,48 +245,69 @@ export default function SchedulePage() {
                       </span>
 
                       <span className="flex flex-wrap gap-0.5 md:hidden">
-                        {entries.slice(0, 4).map(({ post }) => (
+                        {entries.slice(0, 4).map((group) => (
                           <Icon
-                            key={post.id}
-                            name={post.provider}
+                            key={group[0]!.id}
+                            name={
+                              group.length > 1 ? "layers" : group[0]!.provider
+                            }
                             size={14}
                             className={cn(
-                              post.status === "FAILED" && "opacity-50"
+                              group.some((post) => post.status === "FAILED") &&
+                                "opacity-50"
                             )}
                           />
                         ))}
+                        {entries.length > 4 && (
+                          <span className="text-[10px] text-muted-foreground tabular-nums">
+                            +{entries.length - 4}
+                          </span>
+                        )}
                       </span>
                       <span className="hidden min-h-0 flex-col gap-0.5 md:flex">
-                        {entries.slice(0, VISIBLE_CHIPS).map(({ post, at }) => (
-                          <span
-                            key={post.id}
-                            title={post.text || "Media post"}
-                            className={cn(
-                              "flex items-center gap-1.5 truncate rounded-md bg-background px-1.5 py-0.5 text-[11px] ring-1 ring-border",
-                              post.status === "FAILED" &&
-                                "text-destructive ring-destructive/40",
-                              post.status === "SUCCESS" &&
-                                "text-muted-foreground"
-                            )}
-                          >
-                            {post.mediaKeys[0] ? (
-                              <MediaThumb
-                                mediaKey={post.mediaKeys[0]}
-                                className="size-4 shrink-0 rounded-sm ring-0"
-                              />
-                            ) : (
-                              <Icon
-                                name={post.provider}
-                                size={12}
-                                className="shrink-0"
-                              />
-                            )}
-                            <span className="tabular-nums">{timeOf(at)}</span>
-                            <span className="truncate">
-                              {post.text || "Media post"}
+                        {entries.slice(0, VISIBLE_CHIPS).map((group) => {
+                          const post = group[0]!;
+                          return (
+                            <span
+                              key={post.id}
+                              title={post.text || "Media post"}
+                              className={cn(
+                                "flex items-center gap-1.5 truncate rounded-md bg-background px-1.5 py-0.5 text-[11px] ring-1 ring-border",
+                                group.some((item) => item.status === "FAILED")
+                                  ? "text-destructive ring-destructive/40"
+                                  : group.every(
+                                      (item) => item.status === "SUCCESS"
+                                    ) && "text-muted-foreground"
+                              )}
+                            >
+                              {post.mediaKeys[0] ? (
+                                <MediaThumb
+                                  mediaKey={post.mediaKeys[0]}
+                                  className="size-4 shrink-0 rounded-sm ring-0"
+                                />
+                              ) : (
+                                <Icon
+                                  name={
+                                    group.length > 1 ? "layers" : post.provider
+                                  }
+                                  size={12}
+                                  className="shrink-0"
+                                />
+                              )}
+                              <span className="tabular-nums">
+                                {timeOf(postDate(post))}
+                              </span>
+                              {group.length > 1 && (
+                                <span className="shrink-0 font-medium tabular-nums">
+                                  ×{group.length}
+                                </span>
+                              )}
+                              <span dir="auto" className="truncate">
+                                {post.text || "Media post"}
+                              </span>
                             </span>
-                          </span>
-                        ))}
+                          );
+                        })}
                         {entries.length > VISIBLE_CHIPS && (
                           <span className="px-1.5 text-[11px] text-muted-foreground">
                             +{entries.length - VISIBLE_CHIPS} more
@@ -295,11 +322,7 @@ export default function SchedulePage() {
           )}
           <CalendarDayDialog
             day={picked}
-            posts={
-              picked
-                ? (byDay.get(dayKey(picked)) ?? []).map((entry) => entry.post)
-                : []
-            }
+            groups={picked ? (byDay.get(dayKey(picked)) ?? []) : []}
             canSchedule={!!picked && picked >= today}
             onSchedule={() => {
               if (!picked) return;

@@ -105,10 +105,12 @@ function AccountRow({
 }) {
   const reauth = connection.status === "NEEDS_REAUTH";
   return (
-    <div className="flex items-center gap-3 px-3 py-2.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
       <AccountAvatar connection={connection} className="size-9" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate txt text-sm font-medium">{connection.name}</p>
+      <div className="min-w-0 flex-1 basis-32">
+        <p dir="auto" className="truncate txt text-left text-sm font-medium">
+          {connection.name}
+        </p>
         <p
           className={cn(
             "text-xs txt",
@@ -118,17 +120,19 @@ function AccountRow({
           {reauth ? "Access expired. Reconnect to keep posting." : "Connected"}
         </p>
       </div>
-      {reauth &&
-        (locked ? (
-          <UpgradeButton label="Upgrade to reconnect" />
-        ) : (
-          <Button size="sm" onClick={onReconnect} disabled={busy}>
-            Reconnect
-          </Button>
-        ))}
-      <Button size="sm" variant="ghost" onClick={onDisconnect} disabled={busy}>
-        Disconnect
-      </Button>
+      <div className="ml-auto flex shrink-0 items-center gap-3">
+        {reauth &&
+          (locked ? (
+            <UpgradeButton label="Upgrade to reconnect" />
+          ) : (
+            <Button size="sm" onClick={onReconnect} disabled={busy}>
+              Reconnect
+            </Button>
+          ))}
+        <Button size="sm" variant="ghost" onClick={onDisconnect} disabled={busy}>
+          Disconnect
+        </Button>
+      </div>
     </div>
   );
 }
@@ -138,6 +142,7 @@ function ProviderCard({
   accounts,
   allowed,
   configured,
+  off,
   several,
   busy,
   onConnect,
@@ -147,12 +152,13 @@ function ProviderCard({
   accounts: SocialConnection[];
   allowed: boolean;
   configured: boolean;
+  off: boolean;
   several: boolean;
   busy: string | null;
   onConnect: (provider: SocialProvider) => void;
   onDisconnect: (connection: SocialConnection) => void;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const hasAccounts = accounts.length > 0;
   const expanded = open && hasAccounts;
 
@@ -177,11 +183,13 @@ function ProviderCard({
         <div className="min-w-0 flex-1 basis-32">
           <h2 className="truncate txt font-medium">{provider.label}</h2>
           <p className="mt-0.5 text-sm txt text-muted-foreground">
-            {hasAccounts
-              ? `${accounts.length} connected`
-              : configured
-                ? "Not connected"
-                : "Not set up on this server yet"}
+            {off
+              ? "Turned off for now"
+              : hasAccounts
+                ? `${accounts.length} connected`
+                : configured
+                  ? "Not connected"
+                  : "Not set up on this server yet"}
           </p>
         </div>
         {hasAccounts && !open && (
@@ -196,16 +204,16 @@ function ProviderCard({
           </div>
         )}
         <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
-          {configured && !allowed && (
+          {configured && !off && !allowed && (
             <UpgradeButton className="flex-1 sm:flex-none" />
           )}
-          {configured && allowed && hasAccounts && !several && (
+          {configured && !off && allowed && hasAccounts && !several && (
             <UpgradeButton
               label="Upgrade to add another"
               className="flex-1 sm:flex-none"
             />
           )}
-          {configured && allowed && (!hasAccounts || several) && (
+          {configured && !off && allowed && (!hasAccounts || several) && (
             <Button
               variant={hasAccounts ? "secondary" : "primary"}
               className="flex-1 sm:flex-none"
@@ -317,10 +325,16 @@ export function ConnectedAccounts() {
     return <Skeleton className="h-48 w-full rounded-3xl" />;
   }
 
+  const connectable = (provider: (typeof PROVIDERS)[number]) =>
+    access.configured.has(provider.id) && !access.disabled.has(provider.id);
+  const providers = [...PROVIDERS].sort(
+    (a, b) => Number(connectable(b)) - Number(connectable(a))
+  );
+
   return (
     <LayoutGroup>
       <div className="space-y-2">
-        {PROVIDERS.map((provider) => (
+        {providers.map((provider) => (
           <ProviderCard
             key={provider.id}
             provider={provider}
@@ -329,6 +343,7 @@ export function ConnectedAccounts() {
             }
             allowed={access.allowed}
             configured={access.configured.has(provider.id)}
+            off={access.disabled.has(provider.id)}
             several={access.several}
             busy={busy}
             onConnect={(id) => void connect(id)}

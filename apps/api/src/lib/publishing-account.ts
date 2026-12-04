@@ -16,11 +16,16 @@ export async function getPublishingAccount(
   db: PrismaClient,
   env: Bindings,
   job: PostJob,
+  connectionId: string | null = null,
 ): Promise<PublishAccount> {
-  const connection = await db.socialConnection.findFirst({
-    where: { userId: job.userId, provider: providerOf(job.provider) },
-    orderBy: { createdAt: "asc" },
-  });
+  const connection = connectionId
+    ? await db.socialConnection.findFirst({
+        where: { id: connectionId, userId: job.userId },
+      })
+    : await db.socialConnection.findFirst({
+        where: { userId: job.userId, provider: providerOf(job.provider) },
+        orderBy: { createdAt: "asc" },
+      });
   if (!connection)
     throw new PublishError(`${job.provider} account is not connected`);
   if (connection.status === "NEEDS_REAUTH")

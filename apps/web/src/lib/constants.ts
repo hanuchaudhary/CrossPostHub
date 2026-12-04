@@ -1,6 +1,4 @@
-import { isPlatform } from "@repo/shared/platforms";
-
-import type { Channel, ChannelId, Platform } from "./types";
+import type { Channel } from "./types";
 
 export const CHANNELS: readonly Channel[] = [
   {
@@ -68,7 +66,4 @@ export const CHANNELS: readonly Channel[] = [
 ];
 export function getChannel(id: string) {
   return CHANNELS.find((channel) => channel.id === id);
-}
-export function isPublishingPlatform(id: ChannelId | string): id is Platform {
-  return isPlatform(id);
 }

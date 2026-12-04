@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import './Popover.css'
 
 /** CSS transform-origin keywords: a side, or a vertical and horizontal pair. */
@@ -23,7 +23,9 @@ export function Popover({ show, origin = 'top left', className, style, children,
     const t = setTimeout(() => setReleased(true), 320)
     return () => clearTimeout(t)
   }, [show])
-  if (show) held.current = { style, children, origin }
+  useLayoutEffect(() => {
+    if (show) held.current = { style, children, origin }
+  })
   const shown = show || released || !held.current ? { style, children, origin } : held.current
   return (
     <div

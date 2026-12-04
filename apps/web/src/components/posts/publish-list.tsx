@@ -5,14 +5,17 @@ import { cn } from "cn";
 import { addDays, startOfDay } from "date-fns";
 
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import { FilterTabs } from "@/components/ui/filter-tabs";
+import { Icon } from "@/components/ui/icon";
 import { QueryState } from "@/components/workspace/common";
 import { getChannel } from "@/lib/constants";
+import { earliest, groupPosts } from "@/lib/groups";
 import { queries } from "@/lib/query";
 import type { Post } from "@/lib/types";
 
 import { useComposer } from "./composer";
+import { PostActions } from "./edit-post-dialog";
+import { PostEntry, postState } from "./post-group";
 import { MediaGrid } from "./post-media";
 
 const dateKey = (date: Date) => startOfDay(date).getTime();
@@ -50,6 +53,7 @@ const statuses = {
   pending: "PENDING",
   sent: "SUCCESS",
   failed: "FAILED",
+  drafts: "DRAFT",
 } as const;
 type PublishFilter = keyof typeof statuses;
 
@@ -59,12 +63,10 @@ export function PublishList({ now }: { now: Date }) {
   const posts = useQuery(queries.posts());
   const [visibleDays, setVisibleDays] = useState(10);
   const sentinel = useRef<HTMLDivElement>(null);
-  const groups = {
-    pending: (posts.data ?? []).filter((post) => post.status === "PENDING"),
-    sent: (posts.data ?? []).filter((post) => post.status === "SUCCESS"),
-    failed: (posts.data ?? []).filter((post) => post.status === "FAILED"),
-  };
-  const rows = groups[filter];
+  const all = groupPosts(posts.data ?? []);
+  const matching = (key: PublishFilter) =>
+    all.filter((group) => group.some((post) => post.status === statuses[key]));
+  const rows = matching(filter);
   const hasData = posts.data !== undefined;
   useEffect(() => {
     const target = sentinel.current;
@@ -87,8 +89,10 @@ export function PublishList({ now }: { now: Date }) {
     observer.observe(target);
     return () => observer.disconnect();
   }, [filter, visibleDays, hasData]);
-  const postDate = (post: Post) =>
-    new Date(post.scheduledFor ?? post.createdAt);
+  const postDate = (group: Post[]) =>
+    new Date(
+      earliest(group.filter((post) => post.status === statuses[filter]))
+    );
   const days = !posts.data
     ? []
     : filter === "pending"
@@ -97,8 +101,8 @@ export function PublishList({ now }: { now: Date }) {
         )
       : [
           ...new Map(
-            rows.map((post) => {
-              const day = startOfDay(postDate(post));
+            rows.map((group) => {
+              const day = startOfDay(postDate(group));
               return [dateKey(day), day] as const;
             })
           ).values(),
@@ -113,11 +117,13 @@ export function PublishList({ now }: { now: Date }) {
             setFilter(value);
             setVisibleDays(10);
           }}
-          options={(["pending", "sent", "failed"] as const).map((key) => ({
-            key,
-            label: LABELS[key],
-            count: posts.data ? groups[key].length : undefined,
-          }))}
+          options={(["pending", "sent", "failed", "drafts"] as const).map(
+            (key) => ({
+              key,
+              label: LABELS[key],
+              count: posts.data ? matching(key).length : undefined,
+            })
+          )}
         />
         {filter === "pending" && (
           <span className="hidden shrink-0 text-xs text-muted-foreground tabular-nums sm:block">
@@ -135,34 +141,42 @@ export function PublishList({ now }: { now: Date }) {
         {hasData && filter !== "pending" && rows.length === 0 && (
           <div className="flex flex-col items-center gap-3 rounded-3xl border border-dashed py-20 text-center">
             <Icon
-              name={filter === "sent" ? "send" : "check"}
+              name={
+                filter === "sent"
+                  ? "send"
+                  : filter === "drafts"
+                    ? "edit"
+                    : "check"
+              }
               size={32}
               className="text-muted-foreground"
             />
             <p className="text-sm text-muted-foreground">
               {filter === "sent"
                 ? "No published posts yet."
-                : "No failed posts. Nice."}
+                : filter === "drafts"
+                  ? "No drafts saved."
+                  : "No failed posts. Nice."}
             </p>
           </div>
         )}
         <div className="space-y-4">
           {days.map((day) => {
             const daily = rows.filter(
-              (post) => dateKey(postDate(post)) === dateKey(day)
+              (group) => dateKey(postDate(group)) === dateKey(day)
             );
             const slots =
               filter === "pending" && dateKey(day) >= dateKey(now)
                 ? suggestedSlots(day, now)
                 : [];
             const entries: (
-              | { date: Date; post: Post; key: string }
-              | { date: Date; post?: undefined; key: string }
+              | { date: Date; group: Post[]; key: string }
+              | { date: Date; group?: undefined; key: string }
             )[] = [
-              ...daily.map((post) => ({
-                date: postDate(post),
-                post,
-                key: post.id,
+              ...daily.map((group) => ({
+                date: postDate(group),
+                group,
+                key: group[0]!.groupId ?? group[0]!.id,
               })),
               ...slots.map((date) => ({ date, key: `slot-${date.getTime()}` })),
             ];
@@ -217,7 +231,7 @@ export function PublishList({ now }: { now: Date }) {
                         : "Nothing on this day."}
                     </li>
                   )}
-                  {entries.map(({ date, post, key }) => (
+                  {entries.map(({ date, group, key }) => (
                     <li
                       key={key}
                       className="grid grid-cols-[64px_minmax(0,1fr)] items-start gap-3 sm:grid-cols-[80px_minmax(0,1fr)]"
@@ -226,13 +240,19 @@ export function PublishList({ now }: { now: Date }) {
                         dateTime={date.toISOString()}
                         className={cn(
                           "text-xs text-muted-foreground tabular-nums",
-                          post ? "pt-4" : "pt-3"
+                          group ? "pt-4" : "pt-3"
                         )}
                       >
                         {timeLabel(date)}
                       </time>
-                      {post ? (
-                        <PostCard post={post} />
+                      {group ? (
+                        group.length > 1 || group[0]!.status === "DRAFT" ? (
+                          <ul className="min-w-0">
+                            <PostEntry posts={group} view="cards" />
+                          </ul>
+                        ) : (
+                          <PostCard post={group[0]!} />
+                        )
                       ) : (
                         <button
                           type="button"
@@ -282,6 +302,7 @@ const LABELS: Record<PublishFilter, string> = {
   pending: "Upcoming",
   sent: "Posted",
   failed: "Failed",
+  drafts: "Drafts",
 };
 
 function PostCard({ post }: { post: Post }) {
@@ -290,9 +311,12 @@ function PostCard({ post }: { post: Post }) {
       ? { label: "Posted", tone: "text-lime-600 dark:text-lime-400" }
       : post.status === "FAILED"
         ? { label: "Failed", tone: "text-destructive" }
-        : post.isScheduled
+        : postState(post) === "scheduled"
           ? { label: "Scheduled", tone: "text-muted-foreground" }
-          : { label: "Posting…", tone: "text-amber-600 dark:text-amber-400" };
+          : {
+              label: "Posting…",
+              tone: "text-amber-600 dark:text-amber-400",
+            };
   return (
     <article className="min-w-0 space-y-3 rounded-2xl p-3 ring-1 ring-border transition-colors hover:bg-secondary/40">
       <div className="flex items-center justify-between gap-2">
@@ -302,10 +326,16 @@ function PostCard({ post }: { post: Post }) {
           </span>
           {getChannel(post.provider)?.name}
         </span>
-        <span className={cn("text-xs", status.tone)}>{status.label}</span>
+        <span className="flex items-center gap-2">
+          <PostActions posts={[post]} />
+          <span className={cn("text-xs", status.tone)}>{status.label}</span>
+        </span>
       </div>
       {post.text && (
-        <p className="line-clamp-4 text-sm leading-relaxed break-words whitespace-pre-wrap">
+        <p
+          dir="auto"
+          className="line-clamp-4 text-sm leading-relaxed break-words whitespace-pre-wrap"
+        >
           {post.text}
         </p>
       )}

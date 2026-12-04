@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type Ref, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   IconChevronLeft,
@@ -47,6 +47,58 @@ function slotsFor(day: Date, min?: Date, max?: Date) {
     slots.push(slot);
   }
   return slots;
+}
+
+export function TimeList({
+  times,
+  active,
+  activeRef,
+  empty,
+  className,
+  onPick,
+}: {
+  times: Date[];
+  active?: Date;
+  activeRef?: Ref<HTMLButtonElement>;
+  empty: string;
+  className?: string;
+  onPick: (time: Date) => void;
+}) {
+  return (
+    <div
+      className={cn("flex h-72 w-24 flex-col gap-0.5 overflow-y-auto", className)}
+      role="listbox"
+      aria-label="Time"
+    >
+      {times.length === 0 && (
+        <p className="text-xs text-muted-foreground">{empty}</p>
+      )}
+      {times.map((time) => {
+        const selected = active?.getTime() === time.getTime();
+        return (
+          <button
+            key={time.getTime()}
+            ref={selected ? activeRef : undefined}
+            type="button"
+            role="option"
+            aria-selected={selected}
+            onClick={() => onPick(time)}
+            className={cn(
+              "shrink-0 cursor-pointer rounded-md px-2 py-1 text-left text-xs tabular-nums",
+              selected
+                ? "bg-primary text-primary-foreground"
+                : "hover:bg-secondary"
+            )}
+          >
+            {new Intl.DateTimeFormat(undefined, {
+              hour: "numeric",
+              minute: "2-digit",
+            }).format(time)}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 export function DateTimePicker({
@@ -215,42 +267,17 @@ export function DateTimePicker({
               })}
             </div>
           </div>
-          <div
-            className="flex h-72 w-24 flex-col gap-0.5 overflow-y-auto border-l pl-3"
-            role="listbox"
-            aria-label="Time"
-          >
-            {slots.length === 0 && (
-              <p className="text-xs text-muted-foreground">Pick a day</p>
-            )}
-            {slots.map((slot) => {
-              const active = valid && slot.getTime() === selected.getTime();
-              return (
-                <button
-                  key={slot.getTime()}
-                  ref={active ? selectedSlot : undefined}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  onClick={() => {
-                    onChange(toValue(slot));
-                    setOpen(false);
-                  }}
-                  className={cn(
-                    "shrink-0 cursor-pointer rounded-md px-2 py-1 text-left text-xs tabular-nums",
-                    active
-                      ? "bg-primary text-primary-foreground"
-                      : "hover:bg-secondary"
-                  )}
-                >
-                  {new Intl.DateTimeFormat(undefined, {
-                    hour: "numeric",
-                    minute: "2-digit",
-                  }).format(slot)}
-                </button>
-              );
-            })}
-          </div>
+          <TimeList
+            times={slots}
+            active={valid ? selected : undefined}
+            activeRef={selectedSlot}
+            empty="Pick a day"
+            className="border-l pl-3"
+            onPick={(slot) => {
+              onChange(toValue(slot));
+              setOpen(false);
+            }}
+          />
         </div>
       </PopoverContent>
     </Popover>

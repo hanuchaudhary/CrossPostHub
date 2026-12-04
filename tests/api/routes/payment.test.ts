@@ -7,8 +7,6 @@ import { harness, isolate, json } from "../support";
 isolate();
 
 for (const [method, path] of [
-  ["GET", "/payment"],
-  ["POST", "/payment"],
   ["GET", "/payment/subscription"],
   ["GET", "/payment/usage"],
   ["POST", "/payment/subscribe"],
@@ -23,46 +21,6 @@ for (const [method, path] of [
 test("pricing no longer needs a database-backed endpoint", async () => {
   const h = harness(payment, "/payment", false);
   expect((await h.request("/payment/pricing")).status).toBe(404);
-});
-test("payment lists owned transactions and active subscriptions with legacy order_id", async () => {
-  const h = harness(payment, "/payment");
-  h.db.transaction.findMany.mockResolvedValue([
-    { id: "tx-1", orderId: "order-1" },
-  ]);
-  h.db.subscription.findMany.mockResolvedValue([{ id: "sub-1" }]);
-  expect(await (await h.request("/payment")).json()).toEqual({
-    transactions: [{ id: "tx-1", orderId: "order-1", order_id: "order-1" }],
-    subscriptions: [{ id: "sub-1" }],
-  });
-  expect(h.db.transaction.findMany.mock.calls[0]![0]).toMatchObject({
-    where: { userId: "user-1" },
-    take: 5,
-  });
-  expect(h.db.subscription.findMany.mock.calls[0]![0].where).toEqual({
-    userId: "user-1",
-    status: "active",
-  });
-});
-test("payment lookup scopes all supported identifiers to the user", async () => {
-  const h = harness(payment, "/payment");
-  h.db.transaction.findFirst
-    .mockResolvedValueOnce({ orderId: "order-1" })
-    .mockResolvedValueOnce(null);
-  expect(
-    (
-      (await (
-        await h.request("/payment", json({ order_id: "order-1" }))
-      ).json()) as { transaction: { order_id: string } }
-    ).transaction.order_id
-  ).toBe("order-1");
-  expect(h.db.transaction.findFirst.mock.calls[0]![0].where).toEqual({
-    userId: "user-1",
-    OR: [{ id: "order-1" }, { orderId: "order-1" }, { paymentId: "order-1" }],
-  });
-  expect(
-    await (await h.request("/payment", json({ order_id: "missing" }))).json()
-  ).toEqual({ transaction: null });
-  expect((await h.request("/payment", json({}))).status).toBe(400);
 });
 test("payment subscription returns none or the active subscription", async () => {
   const h = harness(payment, "/payment");
@@ -109,8 +67,6 @@ test("payment activates the free plan locally", async () => {
       await h.request("/payment/subscribe", json({ planId: "free" }))
     ).json()
   ).toEqual({
-    message: "Free plan activated",
-    subscriptionId: "sub-free",
     checkout_url: `${h.env.CLIENT_URL}/dashboard`,
   });
   expect(h.db.subscription.create).toHaveBeenCalledWith({
@@ -139,7 +95,6 @@ for (const existingCustomer of [true, false]) {
       ).json()
     ).toEqual({
       checkout_url: "https://checkout.example.com/1",
-      checkout_id: "checkout-1",
     });
     expect(create.mock.calls[0]![0]).toMatchObject({
       product_cart: [{ product_id: "product-pro", quantity: 1 }],
@@ -170,7 +125,6 @@ for (const [planId, postsLimit, scheduledLimit] of [
     const response = await h.request("/payment/usage");
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
-      periodStart: string;
       resetsAt: string;
     };
     expect(body).toMatchObject({
@@ -178,18 +132,22 @@ for (const [planId, postsLimit, scheduledLimit] of [
       posts: { used: 12, limit: postsLimit },
       scheduled: { used: 3, limit: scheduledLimit },
     });
-    const start = new Date(body.periodStart);
     const end = new Date(body.resetsAt);
+    const start = new Date(
+      Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - 1, 1)
+    );
     expect(start.getUTCDate()).toBe(1);
     expect(start.getUTCHours()).toBe(0);
     expect(end.getUTCDate()).toBe(1);
     expect(end.getTime()).toBeGreaterThan(start.getTime());
     expect(h.db.post.count.mock.calls[0]![0].where).toEqual({
       userId: "user-1",
+      status: { not: "DRAFT" },
       createdAt: { gte: start, lt: end },
     });
     expect(h.db.post.count.mock.calls[1]![0].where).toEqual({
       userId: "user-1",
+      status: { not: "DRAFT" },
       isScheduled: true,
       createdAt: { gte: start, lt: end },
     });

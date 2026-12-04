@@ -34,6 +34,136 @@ const nativeTypes = new Set([
   "image",
 ]);
 
+/** The border that splits at the top to make room for the lifted label. */
+function Outline({
+  radius,
+  labelStart: lx,
+  width,
+  labelWidth,
+  focused,
+  filled,
+  lifted,
+  invalid,
+  reduced,
+}: {
+  radius: number;
+  labelStart: number;
+  width: number;
+  labelWidth: number;
+  focused: boolean;
+  filled: boolean;
+  lifted: boolean;
+  invalid: boolean;
+  reduced: boolean | null;
+}) {
+  const x0 = Math.max(radius, lx - 5),
+    x1 = Math.min(
+      width - radius,
+      lx + labelWidth * LABEL_SCALE + 5,
+    );
+  const mid = (x0 + x1) / 2,
+    arc = Math.max(0, radius - INSET),
+    rightEdge = width - INSET,
+    bottom = HEIGHT - INSET;
+  const right =
+    radius > INSET
+      ? `M${x1},${INSET} L${width - radius},${INSET} A${arc},${arc} 0 0 1 ${rightEdge},${radius} L${rightEdge},${HEIGHT - radius} A${arc},${arc} 0 0 1 ${width - radius},${bottom} L${width / 2},${bottom}`
+      : `M${x1},${INSET} H${rightEdge} V${bottom} H${width / 2}`;
+  const left =
+    radius > INSET
+      ? `M${x0},${INSET} L${radius},${INSET} A${arc},${arc} 0 0 0 ${INSET},${radius} L${INSET},${HEIGHT - radius} A${arc},${arc} 0 0 0 ${radius},${bottom} L${width / 2},${bottom}`
+      : `M${x0},${INSET} H${INSET} V${bottom} H${width / 2}`;
+  return (
+    <svg
+      width="100%"
+      height={HEIGHT}
+      viewBox={`0 0 ${width} ${HEIGHT}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none absolute inset-0 size-full overflow-visible fill-none",
+        invalid
+          ? "text-destructive"
+          : focused
+            ? "text-foreground"
+            : "text-input",
+      )}
+    >
+      <motion.g
+        stroke="currentColor"
+        strokeWidth={1.5}
+        initial={false}
+        animate={{ opacity: focused ? 1 : filled ? 0.8 : 0.6 }}
+        transition={{ duration: reduced ? 0 : 0.2 }}
+      >
+        <path d={right} />
+        <path d={left} />
+        {[
+          `M${mid},${INSET} L${x0},${INSET}`,
+          `M${mid},${INSET} L${x1},${INSET}`,
+        ].map((d, index) => (
+          <motion.path
+            key={index}
+            d={d}
+            pathLength={1}
+            strokeDasharray="1 1"
+            initial={false}
+            animate={{ strokeDashoffset: lifted ? -1 : 0 }}
+            transition={{ duration: reduced ? 0 : 0.22, ease: "easeOut" }}
+          />
+        ))}
+      </motion.g>
+    </svg>
+  );
+}
+
+function SecretToggle({
+  show,
+  disabled,
+  reduced,
+  onToggle,
+}: {
+  show: boolean;
+  disabled: boolean | undefined;
+  reduced: boolean | null;
+  onToggle: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="absolute right-3 top-1/2 z-20 -translate-y-1/2 text-muted-foreground"
+      disabled={disabled}
+      aria-label={show ? "Hide password" : "Show password"}
+      aria-pressed={show}
+      onPointerDown={(event) => event.preventDefault()}
+      onClick={onToggle}
+    >
+      <AnimatePresence initial={false} mode="wait">
+        <motion.span
+          key={show ? "visible" : "hidden"}
+          className="inline-flex"
+          initial={{
+            opacity: reduced ? 1 : 0,
+            scale: reduced ? 1 : 0.7,
+          }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: reduced ? 1 : 0.7 }}
+          transition={{ duration: reduced ? 0 : 0.12 }}
+        >
+          <HugeiconsIcon
+            icon={show ? EyeOffIcon : EyeIcon}
+            size={16}
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+        </motion.span>
+      </AnimatePresence>
+    </Button>
+  );
+}
+
 export const LabelInput = forwardRef<HTMLInputElement, LabelInputProps>(
   function LabelInput(
     {
@@ -138,24 +268,6 @@ export const LabelInput = forwardRef<HTMLInputElement, LabelInputProps>(
       ["date", "time", "datetime-local", "month", "week"].includes(type);
     const radius = Math.min(Math.max(corner, 0), HEIGHT / 2),
       lx = Math.max(14, radius + 4);
-    const width = measurements.width,
-      x0 = Math.max(radius, lx - 5),
-      x1 = Math.min(
-        width - radius,
-        lx + measurements.labelWidth * LABEL_SCALE + 5,
-      );
-    const mid = (x0 + x1) / 2,
-      arc = Math.max(0, radius - INSET),
-      rightEdge = width - INSET,
-      bottom = HEIGHT - INSET;
-    const right =
-      radius > INSET
-        ? `M${x1},${INSET} L${width - radius},${INSET} A${arc},${arc} 0 0 1 ${rightEdge},${radius} L${rightEdge},${HEIGHT - radius} A${arc},${arc} 0 0 1 ${width - radius},${bottom} L${width / 2},${bottom}`
-        : `M${x1},${INSET} H${rightEdge} V${bottom} H${width / 2}`;
-    const left =
-      radius > INSET
-        ? `M${x0},${INSET} L${radius},${INSET} A${arc},${arc} 0 0 0 ${INSET},${radius} L${INSET},${HEIGHT - radius} A${arc},${arc} 0 0 0 ${radius},${bottom} L${width / 2},${bottom}`
-        : `M${x0},${INSET} H${INSET} V${bottom} H${width / 2}`;
     const inputProps = {
       ...props,
       id,
@@ -216,46 +328,19 @@ export const LabelInput = forwardRef<HTMLInputElement, LabelInputProps>(
             inactive && "opacity-50",
           )}
         >
-          <svg
-            width="100%"
-            height={HEIGHT}
-            viewBox={`0 0 ${width} ${HEIGHT}`}
-            preserveAspectRatio="none"
-            aria-hidden="true"
-            className={cn(
-              "pointer-events-none absolute inset-0 size-full overflow-visible fill-none",
-              props["aria-invalid"] && props["aria-invalid"] !== "false"
-                ? "text-destructive"
-                : focused
-                  ? "text-foreground"
-                  : "text-input",
-            )}
-          >
-            <motion.g
-              stroke="currentColor"
-              strokeWidth={1.5}
-              initial={false}
-              animate={{ opacity: focused ? 1 : filled ? 0.8 : 0.6 }}
-              transition={{ duration: reduced ? 0 : 0.2 }}
-            >
-              <path d={right} />
-              <path d={left} />
-              {[
-                `M${mid},${INSET} L${x0},${INSET}`,
-                `M${mid},${INSET} L${x1},${INSET}`,
-              ].map((d, index) => (
-                <motion.path
-                  key={index}
-                  d={d}
-                  pathLength={1}
-                  strokeDasharray="1 1"
-                  initial={false}
-                  animate={{ strokeDashoffset: lifted ? -1 : 0 }}
-                  transition={{ duration: reduced ? 0 : 0.22, ease: "easeOut" }}
-                />
-              ))}
-            </motion.g>
-          </svg>
+          <Outline
+            radius={radius}
+            labelStart={lx}
+            width={measurements.width}
+            labelWidth={measurements.labelWidth}
+            focused={focused}
+            filled={filled}
+            lifted={lifted}
+            invalid={
+              !!props["aria-invalid"] && props["aria-invalid"] !== "false"
+            }
+            reduced={reduced}
+          />
           <MotionLabel
             ref={labelRef}
             htmlFor={id}
@@ -312,38 +397,12 @@ export const LabelInput = forwardRef<HTMLInputElement, LabelInputProps>(
             )}
           />
           {secret && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute right-3 top-1/2 z-20 -translate-y-1/2 text-muted-foreground"
+            <SecretToggle
+              show={show}
               disabled={inactive}
-              aria-label={show ? "Hide password" : "Show password"}
-              aria-pressed={show}
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => setShow((current) => !current)}
-            >
-              <AnimatePresence initial={false} mode="wait">
-                <motion.span
-                  key={show ? "visible" : "hidden"}
-                  className="inline-flex"
-                  initial={{
-                    opacity: reduced ? 1 : 0,
-                    scale: reduced ? 1 : 0.7,
-                  }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: reduced ? 1 : 0.7 }}
-                  transition={{ duration: reduced ? 0 : 0.12 }}
-                >
-                  <HugeiconsIcon
-                    icon={show ? EyeOffIcon : EyeIcon}
-                    size={16}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                </motion.span>
-              </AnimatePresence>
-            </Button>
+              reduced={reduced}
+              onToggle={() => setShow((current) => !current)}
+            />
           )}
         </div>
       </div>

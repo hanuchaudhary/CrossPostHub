@@ -3,13 +3,13 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding text-base/relaxed whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 cursor-pointer rounded-xl",
+  "group/button inline-flex shrink-0 items-center justify-center border border-transparent bg-clip-padding text-base/relaxed whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate] duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 cursor-pointer rounded-xl",
   {
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         primary: [
-          "border-[#0072e5] bg-linear-to-b from-[#60c5f8] to-[#0072e5] text-white transition-all! duration-300!",
+          "border-[#0072e5] bg-linear-to-b from-[#60c5f8] to-[#0072e5] text-white",
           "shadow-[inset_0_1px_0_#ffffffb3,inset_0_0_0_1px_#ffffff26,inset_0_-2px_0_#005bb840,0_2px_3px_#0072e526]",
           "hover:not-disabled:not-aria-disabled:not-data-disabled:from-[#75d8fc] hover:not-disabled:not-aria-disabled:not-data-disabled:to-[#007ef8]",
           "dark:border-[#60c5f8] dark:from-[#60c5f8] dark:to-[#0072e5] dark:shadow-[inset_0_1px_0_#ffffff66,inset_0_0_0_1px_#ffffff26,inset_0_-2px_0_#005bb840,0_2px_3px_#00000040]",
@@ -30,7 +30,7 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive: [
-          "border-red-700 bg-linear-to-b from-red-400 to-red-600 text-white transition-all! duration-300! focus-visible:border-destructive focus-visible:ring-destructive/30",
+          "border-red-700 bg-linear-to-b from-red-400 to-red-600 text-white focus-visible:border-destructive focus-visible:ring-destructive/30",
           "shadow-[inset_0_1px_0_#ffffffb3,inset_0_0_0_1px_#ffffff26,inset_0_-2px_0_#991b1b40,0_2px_3px_#dc262626]",
           "hover:not-disabled:not-aria-disabled:not-data-disabled:from-red-300 hover:not-disabled:not-aria-disabled:not-data-disabled:to-red-500",
           "dark:border-red-400 dark:from-red-400 dark:to-red-600 dark:shadow-[inset_0_1px_0_#ffffff66,inset_0_0_0_1px_#ffffff26,inset_0_-2px_0_#991b1b40,0_2px_3px_#00000040] dark:focus-visible:ring-destructive/40",

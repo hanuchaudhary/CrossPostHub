@@ -7,19 +7,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
-import { PostRow } from "@/components/workspace/common";
 import type { Post } from "@/lib/types";
+
+import { PostCollection } from "./post-group";
 
 /** Everything planned or posted on one calendar day. */
 export function CalendarDayDialog({
   day,
-  posts,
+  groups,
   canSchedule,
   onSchedule,
   onOpenChange,
 }: {
   day: Date | null;
-  posts: Post[];
+  groups: Post[][];
   canSchedule: boolean;
   onSchedule: () => void;
   onOpenChange: (open: boolean) => void;
@@ -36,17 +37,16 @@ export function CalendarDayDialog({
             })}
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            {posts.length
-              ? `${posts.length} post${posts.length === 1 ? "" : "s"} on this day.`
+            {groups.length
+              ? `${groups.length} post${groups.length === 1 ? "" : "s"} on this day.`
               : "Nothing planned yet."}
           </DialogDescription>
         </DialogHeader>
-        {posts.length > 0 && (
-          <ul className="-mx-1.5 max-h-[55vh] space-y-1 overflow-y-auto">
-            {posts.map((post) => (
-              <PostRow key={post.id} post={post} />
-            ))}
-          </ul>
+        {groups.length > 0 && (
+          <PostCollection
+            groups={groups}
+            className="-mx-1.5 max-h-[55vh] overflow-y-auto p-1"
+          />
         )}
         {canSchedule && (
           <Button variant="primary" className="w-full" onClick={onSchedule}>

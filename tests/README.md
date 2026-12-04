@@ -29,7 +29,7 @@ bun test ./api --coverage
 | Area                     | Coverage                                                                                                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `api/core/`              | Provider registration, Twitter and LinkedIn publishing, Instagram images/carousels/Reels, validation and upstream failures                                                      |
-| `api/routes/`            | Every current route group: posts, media, notifications, payment, and user; authorization, validation, successful requests, user scoping, scheduling, quotas and upstream errors |
+| `api/routes/`            | Every current route group: posts, media, notifications and payment; authorization, validation, successful requests, user scoping, scheduling, quotas and upstream errors |
 | `api/middleware.test.ts` | Error responses, CORS, Prisma context, session resolution and auth-route session bypass                                                                                         |
 | `api/queue.test.ts`      | Provider dispatch, scheduling, retries, exhausted jobs, success notifications, duplicate-success skips, R2 adapters and batch isolation                                         |
 | `api/lib/`               | Auth configuration, Prisma client caching, payment/subscription webhook synchronization and billing environment selection                                                       |

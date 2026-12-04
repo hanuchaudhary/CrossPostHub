@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
 type Variant = 'linear' | 'flow' | 'conic';
@@ -58,11 +58,10 @@ export default function GradientText({
   style
 }: GradientTextProps) {
   const rootRef = useRef<HTMLSpanElement>(null);
-  const settingsRef = useRef<Settings | null>(null);
   const wakeRef = useRef<(() => void) | null>(null);
   const palette = colors.length > 1 ? colors : [colors[0] ?? '#ffffff', colors[0] ?? '#ffffff'];
 
-  settingsRef.current = {
+  const settings: Settings = {
     colors: palette,
     speed: Math.max(0.2, animationSpeed),
     variant: VARIANTS.includes(variant as Variant) ? (variant as Variant) : 'linear',
@@ -72,6 +71,10 @@ export default function GradientText({
     pauseOnHover,
     followPointer
   };
+  const settingsRef = useRef(settings);
+  useLayoutEffect(() => {
+    settingsRef.current = settings;
+  });
 
   useEffect(() => {
     wakeRef.current?.();
@@ -88,7 +91,7 @@ export default function GradientText({
     let alive = true;
 
     const paint = () => {
-      const s = settingsRef.current!;
+      const s = settingsRef.current;
       const list = s.colors;
       const cycle = state.time / s.speed;
       let image;
@@ -131,7 +134,7 @@ export default function GradientText({
     const tick = (now: number) => {
       raf = 0;
       if (!alive) return;
-      const s = settingsRef.current!;
+      const s = settingsRef.current;
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       const paused = reduce || (s.pauseOnHover && state.inside);

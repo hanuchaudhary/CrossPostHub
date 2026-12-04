@@ -120,7 +120,6 @@ export function Chart({ data, kind = 'line', width, height, show = true, area = 
   const drawRef = useRef<SVGGElement>(null)
   const wipeRef = useRef<SVGRectElement>(null)
   const dotRef = useRef<SVGCircleElement>(null)
-  const samples = useRef<{ x: number; y: number }[]>([])
   const shown = useRef(false)
   // Draw-in: the dot leads and the line follows it. One timeline moves the
   // wipe's edge and puts the dot on the curve at that edge, every frame.
@@ -130,7 +129,7 @@ export function Chart({ data, kind = 'line', width, height, show = true, area = 
     shown.current = show && data.length > 1 && !!g
     if (!show || was || !g) return
     const c = dotRef.current
-    const p = samples.current
+    const p = resample(chartPoints({ data, kind, width, height, dot, max }))
     if (reduced || p.length < 2) return
     const x0 = p[0].x
     const x1 = p[p.length - 1].x
@@ -192,9 +191,7 @@ export function Chart({ data, kind = 'line', width, height, show = true, area = 
     )
   }
   const pts = chartPoints({ data, kind, width, height, dot, max })
-  const curve = resample(pts)
-  samples.current = curve
-  const line = smooth(curve)
+  const line = smooth(resample(pts))
   const fill = `${line}L${pts[pts.length - 1].x} ${height}L${pts[0].x} ${height}Z`
   const end = pts[pts.length - 1]
   return (

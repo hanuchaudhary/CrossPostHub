@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, useState } from 'react'
 import { useReducedMotion } from '../reduced-motion'
 import type { Rect } from '../measure'
 import { warn } from '../util'
@@ -37,10 +37,10 @@ export function Fly({ from: liveFrom, to: liveTo, go, held: shownAtRest = false,
   // Both ends are fixed at take-off. Measured live, they move under the flight
   // (a closing menu scales the start away) and every change restarts the
   // transition: a creep near the end, then a jump when the real one appears.
-  const held = useRef<{ from: Rect; to: Rect } | null>(null)
-  if (!go) held.current = null
-  else if (!held.current) held.current = { from: liveFrom, to: liveTo }
-  const { from: start, to } = held.current ?? { from: liveFrom, to: liveTo }
+  const [held, setHeld] = useState<{ from: Rect; to: Rect } | null>(null)
+  if (!go && held) setHeld(null)
+  else if (go && !held) setHeld({ from: liveFrom, to: liveTo })
+  const { from: start, to } = (go && held) || { from: liveFrom, to: liveTo }
   // An empty start (nothing measured yet) takes the landing size, so the
   // flyer never grows from a point
   const from = start.width ? start : { ...start, width: to.width || 1, height: to.height || 1 }

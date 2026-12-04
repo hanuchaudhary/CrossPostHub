@@ -239,6 +239,8 @@ test("Telegram channel input accepts @names, links and numeric IDs", () => {
   expect(telegramChat("https://t.me/my_channel")).toBe("@my_channel");
   expect(telegramChat("-1001234567")).toBe("-1001234567");
   expect(() => telegramChat("bad name!")).toThrow();
+  expect(() => telegramChat("https://t.me/+MFTOv9-xfv8wODg1")).toThrow("Invite links");
+  expect(telegramChat("t.me/my_channel")).toBe("@my_channel");
 });
 
 test("Telegram connect needs the code in the description and a bot that can post", async () => {

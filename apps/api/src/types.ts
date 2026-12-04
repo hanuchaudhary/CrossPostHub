@@ -7,6 +7,7 @@ export type PostJob = {
   userId: string;
   postId: string;
   scheduledFor?: string;
+  jobId?: string;
 };
 
 export type Bindings = {
@@ -41,6 +42,7 @@ export type Bindings = {
   DODO_PRODUCT_PRO?: string;
   DODO_PRODUCT_PREMIUM?: string;
   GEMINI_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
   FAL_KEY?: string;
   R2_PUBLIC_URL?: string;
   CROSSPOSTHUB_QUEUE: Queue<PostJob>;

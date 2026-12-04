@@ -2,7 +2,6 @@ import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 
 import { motion, useReducedMotion } from "motion/react";
-import { toast } from "@/lib/toast";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -11,6 +10,7 @@ import { LabelInput } from "@/components/ui/label-input";
 import { errorMessage, updateProfile } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { AVATARS } from "@/lib/avatars";
+import { toast } from "@/lib/toast";
 import type { ProfileDraft } from "@/lib/types";
 import { cn } from "@/lib/utils";
 

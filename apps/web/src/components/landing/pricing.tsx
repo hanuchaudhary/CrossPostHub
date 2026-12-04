@@ -27,6 +27,7 @@ export function Pricing() {
   const current = getPlan(subscription.data?.subscription?.planId);
   const manageSubscription =
     current.price > 0 &&
+    subscription.data?.subscription?.dodoSubscriptionId !== null &&
     ["active", "on_hold", "pending"].includes(subscription.data?.status ?? "");
   const billing = useMutation({
     mutationFn: (planId: string) =>
@@ -41,11 +42,6 @@ export function Pricing() {
           <br />
           <span className="text-muted-foreground">Grow at your own pace.</span>
         </h2>
-        <p className="subheading max-w-md!">
-          A little room to start.
-          <br />
-          More room when you need it.
-        </p>
       </div>
       {session?.user && subscription.isError && (
         <QueryState

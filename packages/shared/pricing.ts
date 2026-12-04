@@ -1,4 +1,4 @@
-export type PlanId = "free" | "pro" | "premium";
+export type PlanId = "free" | "pro" | "premium" | "admin";
 export type PricingPlan = {
   id: PlanId;
   title: string;
@@ -7,7 +7,7 @@ export type PricingPlan = {
   cta: string;
   popular: boolean;
   features: readonly string[];
-  limits: { posts: number | null; scheduled: number | null };
+  limits: { posts: number | null; scheduled: number | null; aiCaptions: number | null };
 };
 
 export const PRICING_PLANS: readonly PricingPlan[] = [
@@ -24,7 +24,7 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
       "Connect your social accounts",
       "One workspace for your content",
     ],
-    limits: { posts: 25, scheduled: 5 },
+    limits: { posts: 25, scheduled: 5, aiCaptions: 0 },
   },
   {
     id: "pro",
@@ -36,10 +36,11 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     features: [
       "60 posts per month",
       "20 scheduled posts per month",
+      "100 AI caption rewrites per month",
       "Connect your social accounts",
       "One workspace for your content",
     ],
-    limits: { posts: 60, scheduled: 20 },
+    limits: { posts: 60, scheduled: 20, aiCaptions: 100 },
   },
   {
     id: "premium",
@@ -51,23 +52,36 @@ export const PRICING_PLANS: readonly PricingPlan[] = [
     features: [
       "Unlimited posts",
       "Unlimited scheduled posts",
+      "500 AI caption rewrites per month",
       "Connect your social accounts",
       "One workspace for your content",
     ],
-    limits: { posts: null, scheduled: null },
+    limits: { posts: null, scheduled: null, aiCaptions: 500 },
   },
 ];
+
+export const ADMIN_PLAN: PricingPlan = {
+  id: "admin",
+  title: "Admin",
+  price: 0,
+  description: "No plan limits on this account.",
+  cta: "",
+  popular: false,
+  features: [],
+  limits: { posts: null, scheduled: null, aiCaptions: null },
+};
 
 export function findPlan(id: string | null | undefined) {
   return PRICING_PLANS.find((plan) => plan.id === id);
 }
 
 export function getPlan(id: string | null | undefined): PricingPlan {
+  if (id === ADMIN_PLAN.id) return ADMIN_PLAN;
   return findPlan(id) ?? PRICING_PLANS[0]!;
 }
 
 export function exceedsPostLimits(
-  plan: PricingPlan,
+  plan: { limits: Pick<PricingPlan["limits"], "posts" | "scheduled"> },
   posts: number,
   scheduled: number
 ) {

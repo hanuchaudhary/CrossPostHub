@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import { AppearanceSettings } from "@/components/account/appearance-settings";
+import { PostingTimes } from "@/components/account/posting-times";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 
@@ -11,6 +12,7 @@ export default function SettingsPage() {
     <PageLayout centered title="Preferences">
       <div className="space-y-6">
         <AppearanceSettings />
+        <PostingTimes />
         <section className="flex flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
             <span className="grid size-11 place-items-center rounded-xl bg-secondary">
@@ -24,7 +26,7 @@ export default function SettingsPage() {
             </div>
           </div>
           <Button
-            variant="outline"
+            variant="secondary"
             nativeButton={false}
             render={<Link to="/connections" />}
           >
@@ -40,14 +42,14 @@ export default function SettingsPage() {
           </div>
           <div className="flex gap-2">
             <Button
-              variant="outline"
+              variant="secondary"
               nativeButton={false}
               render={<Link to="/privacy" />}
             >
               Privacy
             </Button>
             <Button
-              variant="outline"
+              variant="secondary"
               nativeButton={false}
               render={<Link to="/terms" />}
             >

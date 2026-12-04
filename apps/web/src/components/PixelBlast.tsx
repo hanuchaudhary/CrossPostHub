@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 
 export type PixelBlastVariant = 'square' | 'circle' | 'triangle' | 'diamond' | 'cross' | 'ring';
 export type PixelBlastHoverEffect = 'reveal' | 'grow' | 'none';
@@ -571,79 +571,15 @@ const planeFor = (tiltX: number, tiltY: number, width: number, height: number) =
   return invert3(forward);
 };
 
-const PixelBlast = ({
-  variant = 'square',
-  pixelSize = 3,
-  color = '#B497CF',
-  accentColor,
-  className,
-  style,
-  patternScale = 2,
-  patternDensity = 1,
-  pixelSizeJitter = 0,
-  enableRipples = true,
-  rippleIntensityScale = 1,
-  rippleThickness = 0.1,
-  rippleSpeed = 0.3,
-  autoPauseOffscreen = true,
-  speed = 0.5,
-  transparent = true,
-  edgeFade = 0.5,
-  noiseAmount = 0,
-  softness = 0.6,
-  smoothing = 1,
-  glow = 0.4,
-  twinkle = 0.25,
-  drift = 0.2,
-  driftAngle = 30,
-  hoverEffect = 'reveal',
-  hoverRadius = 140,
-  autoRipple = 0,
-  tiltX = 0,
-  tiltY = 0,
-  intro = true,
-  variation,
-  lightMode = false,
-  dpr
-}: PixelBlastProps) => {
+/** Owns the WebGL context: sets it up once, then reads the latest settings each frame. */
+function usePixelBlastRenderer(settings: Settings) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
-  const settings: Settings = {
-    variant: SHAPES[variant] ?? 0,
-    pixelSize: Math.max(0.5, pixelSize),
-    color,
-    accentColor: accentColor || color,
-    patternScale,
-    patternDensity,
-    pixelSizeJitter,
-    enableRipples,
-    rippleIntensityScale,
-    rippleThickness: Math.max(0.001, rippleThickness),
-    rippleSpeed,
-    autoPauseOffscreen,
-    speed,
-    transparent,
-    edgeFade: clamp(edgeFade, 0, 1),
-    noiseAmount,
-    softness: clamp(softness, 0, 1),
-    smoothing: clamp(smoothing, 0, 1),
-    glow: clamp(glow, 0, 2),
-    twinkle: clamp(twinkle, 0, 1),
-    drift,
-    driftAngle,
-    hoverEffect: HOVERS[hoverEffect] ?? 0,
-    hoverRadius: Math.max(10, hoverRadius),
-    autoRipple: Math.max(0, autoRipple),
-    tiltX: clamp(tiltX, -70, 70),
-    tiltY: clamp(tiltY, -70, 70),
-    intro,
-    variation,
-    lightMode,
-    dpr
-  };
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  useLayoutEffect(() => {
+    settingsRef.current = settings;
+  });
 
   useEffect(() => {
     const container = containerRef.current;
@@ -1030,6 +966,79 @@ const PixelBlast = ({
   useEffect(() => {
     wakeRef.current?.();
   });
+
+  return { containerRef, canvasRef };
+}
+
+const PixelBlast = ({
+  variant = 'square',
+  pixelSize = 3,
+  color = '#B497CF',
+  accentColor,
+  className,
+  style,
+  patternScale = 2,
+  patternDensity = 1,
+  pixelSizeJitter = 0,
+  enableRipples = true,
+  rippleIntensityScale = 1,
+  rippleThickness = 0.1,
+  rippleSpeed = 0.3,
+  autoPauseOffscreen = true,
+  speed = 0.5,
+  transparent = true,
+  edgeFade = 0.5,
+  noiseAmount = 0,
+  softness = 0.6,
+  smoothing = 1,
+  glow = 0.4,
+  twinkle = 0.25,
+  drift = 0.2,
+  driftAngle = 30,
+  hoverEffect = 'reveal',
+  hoverRadius = 140,
+  autoRipple = 0,
+  tiltX = 0,
+  tiltY = 0,
+  intro = true,
+  variation,
+  lightMode = false,
+  dpr
+}: PixelBlastProps) => {
+  const settings: Settings = {
+    variant: SHAPES[variant] ?? 0,
+    pixelSize: Math.max(0.5, pixelSize),
+    color,
+    accentColor: accentColor || color,
+    patternScale,
+    patternDensity,
+    pixelSizeJitter,
+    enableRipples,
+    rippleIntensityScale,
+    rippleThickness: Math.max(0.001, rippleThickness),
+    rippleSpeed,
+    autoPauseOffscreen,
+    speed,
+    transparent,
+    edgeFade: clamp(edgeFade, 0, 1),
+    noiseAmount,
+    softness: clamp(softness, 0, 1),
+    smoothing: clamp(smoothing, 0, 1),
+    glow: clamp(glow, 0, 2),
+    twinkle: clamp(twinkle, 0, 1),
+    drift,
+    driftAngle,
+    hoverEffect: HOVERS[hoverEffect] ?? 0,
+    hoverRadius: Math.max(10, hoverRadius),
+    autoRipple: Math.max(0, autoRipple),
+    tiltX: clamp(tiltX, -70, 70),
+    tiltY: clamp(tiltY, -70, 70),
+    intro,
+    variation,
+    lightMode,
+    dpr
+  };
+  const { containerRef, canvasRef } = usePixelBlastRenderer(settings);
 
   return (
     <div

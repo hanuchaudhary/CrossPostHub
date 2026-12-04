@@ -53,7 +53,11 @@ export function UsageMeter({
           aria-hidden="true"
           className="shrink-0 text-2xl font-light tracking-tight text-muted-foreground tabular-nums"
         >
-          {percentage === null ? "Unlimited" : `${percentage}%`}
+          {percentage === null
+            ? "Unlimited"
+            : percentage > 100
+              ? ">100%"
+              : `${percentage}%`}
         </span>
       </div>
       <p className="text-xs text-muted-foreground">

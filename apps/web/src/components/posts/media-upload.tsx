@@ -121,6 +121,18 @@ export class MediaUploadManager {
         this.changed();
       });
   }
+  seed(file: File, key: string) {
+    if (this.closed) return;
+    this.retained.add(key);
+    this.entries.set(file, {
+      file,
+      key,
+      status: "uploaded",
+      progress: 100,
+      controller: new AbortController(),
+    });
+    this.changed();
+  }
   retry(file: File) {
     const entry = this.entries.get(file);
     if (!entry || entry.status !== "error") return;
@@ -159,7 +171,8 @@ export class MediaUploadManager {
 
 export function useMediaUploads(
   upload: Upload,
-  remove: (key: string) => Promise<unknown>
+  remove: (key: string) => Promise<unknown>,
+  seeded?: ReadonlyMap<File, string>
 ) {
   const [entries, setEntries] = useState(new Map<File, MediaUploadState>());
   const manager = useRef<MediaUploadManager | null>(null);
@@ -168,11 +181,12 @@ export function useMediaUploads(
       setEntries(uploads.snapshot())
     );
     manager.current = uploads;
+    seeded?.forEach((key, file) => uploads.seed(file, key));
     return () => {
       manager.current = null;
       uploads.dispose();
     };
-  }, [upload, remove]);
+  }, [upload, remove, seeded]);
   return {
     entries,
     start: (files: readonly File[]) =>
@@ -221,7 +235,7 @@ function SortableMedia({
       aria-label={`Reorder ${file.name}`}
       aria-describedby={enabled ? instructionsId : undefined}
       tabIndex={enabled ? 0 : -1}
-      className={`relative size-32 shrink-0 select-none rounded-xl border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:size-36 [&_img]:pointer-events-none [&_video]:pointer-events-none ${enabled ? "touch-none cursor-grab active:cursor-grabbing" : ""}`}
+      className={`group relative size-32 shrink-0 select-none rounded-xl border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:size-36 [&_img]:pointer-events-none [&_video]:pointer-events-none ${enabled ? "touch-none cursor-grab active:cursor-grabbing" : ""}`}
       animate={{ scale: sorting && !reduceMotion ? 0.97 : 1 }}
       whileDrag={{
         scale: reduceMotion ? 1 : 1.06,
@@ -368,13 +382,13 @@ export function MediaUpload({
               <MediaFile
                 file={file}
                 controls={false}
-                className="h-full w-full group transition-all duration-300"
+                className="h-full w-full"
               />
               <button
                 type="button"
                 aria-label={`Remove ${file.name}`}
                 disabled={disabled}
-                className={`${actionClass} absolute top-1.5 right-1.5 z-10 hidden transition-all duration-300 group-hover:block`}
+                className={`${actionClass} absolute top-1.5 right-1.5 z-10 transition-opacity duration-150 ease-out pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-visible:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none`}
                 onClick={() => {
                   setError(undefined);
                   onChange(files.filter((item) => item !== file));

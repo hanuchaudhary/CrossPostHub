@@ -23,6 +23,10 @@ export function BillingDetails() {
   });
   const plan = getPlan(subscription.data?.subscription?.planId);
   const paid = plan.price > 0;
+  const admin = plan.id === "admin";
+  const given =
+    paid && subscription.data?.subscription?.dodoSubscriptionId === null;
+  const billed = paid && !given;
 
   return (
     <div className="space-y-10">
@@ -41,7 +45,7 @@ export function BillingDetails() {
                   ? "Your subscription"
                   : "Your current plan"}
               </p>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 <h2
                   id="billing-heading"
                   className="text-3xl font-light tracking-tight"
@@ -49,58 +53,72 @@ export function BillingDetails() {
                   {plan.title}
                 </h2>
                 <Badge variant="secondary">
-                  {paid ? subscription.data.status : "Free forever"}
+                  {admin
+                    ? "No limits"
+                    : given
+                      ? "Given to you"
+                    : paid
+                      ? subscription.data.status.replaceAll("_", " ")
+                      : "Free forever"}
                 </Badge>
               </div>
               <p className="mt-3 subheading text-sm! text-muted-foreground">
                 {plan.description}
               </p>
             </div>
-            <p className="text-4xl font-light tracking-tighter">
-              ${plan.price}
-              <span className="ml-1 text-sm font-normal tracking-normal text-muted-foreground">
-                / month
-              </span>
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {paid && (
-              <Button
-                variant="primary"
-                disabled={portal.isPending}
-                onClick={() => portal.mutate()}
-              >
-                {portal.isPending ? "Opening billing…" : "Manage plan"}{" "}
-                <Icon name="external" />
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              nativeButton={false}
-              render={<Link to="/pricing" />}
-            >
-              Compare plans <Icon name="arrow" />
-            </Button>
-          </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {paid
-              ? "Manage your subscription, payment details, and invoices in the Dodo Payments billing portal."
-              : "No payment details needed. More room is here whenever you need it."}
-          </p>
-          {paid &&
-            subscription.data.status === "active" &&
-            subscription.data.subscription?.nextBillingAt && (
-              <p className="text-sm text-muted-foreground">
-                Next billing date:{" "}
-                {new Date(
-                  subscription.data.subscription.nextBillingAt
-                ).toLocaleDateString([], {
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                })}
+            {!admin && !given && (
+              <p className="text-4xl font-light tracking-tighter">
+                ${plan.price}
+                <span className="ml-1 text-sm font-normal tracking-normal text-muted-foreground">
+                  / month
+                </span>
               </p>
             )}
+          </div>
+          {!admin && (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                {billed && (
+                  <Button
+                    variant="primary"
+                    disabled={portal.isPending}
+                    onClick={() => portal.mutate()}
+                  >
+                    {portal.isPending ? "Opening billing…" : "Manage plan"}{" "}
+                    <Icon name="external" />
+                  </Button>
+                )}
+                <Button
+                  variant="secondary"
+                  nativeButton={false}
+                  render={<Link to="/pricing" />}
+                >
+                  Compare plans <Icon name="arrow" />
+                </Button>
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {billed
+                  ? "Manage your subscription, payment details, and invoices in the Dodo Payments billing portal."
+                  : given
+                    ? "This plan was added to your account. Nothing is charged."
+                    : "No payment details needed. More room is here whenever you need it."}
+              </p>
+              {paid &&
+                subscription.data.status === "active" &&
+                subscription.data.subscription?.nextBillingAt && (
+                  <p className="text-sm text-muted-foreground">
+                    Next billing date:{" "}
+                    {new Date(
+                      subscription.data.subscription.nextBillingAt
+                    ).toLocaleDateString([], {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </p>
+                )}
+            </>
+          )}
         </section>
       )}
       <section aria-labelledby="usage-heading" className="border-t pt-8">

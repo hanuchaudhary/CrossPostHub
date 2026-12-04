@@ -101,63 +101,12 @@ interface MarqueeAlongSvgPathProps {
   responsive?: boolean;
 }
 
-const MarqueeAlongSvgPath = ({
-  children,
-  className,
-
-  // Path defaults
-  path,
-  pathId,
-  preserveAspectRatio = "xMidYMid meet",
-  showPath = false,
-
-  // SVG defaults
-  width = "100%",
-  height = "100%",
-  viewBox = "0 0 100 100",
-
-  // Marquee defaults
-  baseVelocity = 5,
-  direction = "normal",
-  easing,
-  slowdownOnHover = false,
-  slowDownFactor = 0.3,
-  slowDownSpringConfig = { damping: 50, stiffness: 400 },
-
-  // Scroll defaults
-  useScrollVelocity = false,
-  scrollAwareDirection = false,
-  scrollSpringConfig = { damping: 50, stiffness: 400 },
-  scrollContainer,
-
-  // Items repetition
-  repeat = 3,
-
-  // Drag defaults
-  draggable = false,
-  dragSensitivity = 0.2,
-  dragVelocityDecay = 0.96,
-  dragAwareDirection = false,
-  grabCursor = false,
-
-  // Z-index defaults
-  enableRollingZIndex = true,
-  zIndexBase = 1, // Base z-index value
-  zIndexRange = 10, // Range of z-index values to use
-
-  cssVariableInterpolation = [],
-
-  // Responsive defaults
-  responsive = false,
-}: MarqueeAlongSvgPathProps) => {
-  const container = useRef<HTMLDivElement>(null);
-  const marqueeContainerRef = useRef<HTMLDivElement>(null);
-  const baseOffset = useMotionValue(0);
-
-  const pathRef = useRef<SVGPathElement>(null);
-
-  const reduced = useReducedMotion();
-
+function useResponsiveScale(
+  responsive: boolean,
+  viewBox: string,
+  container: RefObject<HTMLDivElement | null>,
+  marqueeContainerRef: RefObject<HTMLDivElement | null>,
+) {
   // Responsive scaling using direct DOM manipulation (no re-renders)
   useEffect(() => {
     if (!responsive) return;
@@ -198,44 +147,49 @@ const MarqueeAlongSvgPath = ({
     updateScale();
     window.addEventListener("resize", updateScale);
     return () => window.removeEventListener("resize", updateScale);
-  }, [responsive, viewBox]);
+  }, [responsive, viewBox, container, marqueeContainerRef]);
+}
 
-  // Create an array of items outside of the render function
-  const items = React.useMemo(() => {
-    const childrenArray = React.Children.toArray(children);
-
-    return childrenArray.flatMap((child, childIndex) =>
-      Array.from({ length: repeat }, (_, repeatIndex) => {
-        const itemIndex = repeatIndex * childrenArray.length + childIndex;
-        const key = `${childIndex}-${repeatIndex}`;
-        return {
-          child,
-          childIndex,
-          repeatIndex,
-          itemIndex,
-          key,
-        };
-      }),
-    );
-  }, [children, repeat]);
-
-  // Function to calculate z-index based on offset distance
-  const calculateZIndex = useCallback(
-    (offsetDistance: number) => {
-      if (!enableRollingZIndex) {
-        return undefined;
-      }
-
-      // Simple progress-based z-index
-      const normalizedDistance = offsetDistance / 100;
-      return Math.floor(zIndexBase + normalizedDistance * zIndexRange);
-    },
-    [enableRollingZIndex, zIndexBase, zIndexRange],
-  );
-
-  // Generate a random ID for the path if not provided
-  const generatedId = useId();
-  const id = pathId || `marquee-path-${generatedId.replace(/:/g, "")}`;
+/** Drives the shared offset from time, scroll, hover and drag. */
+function useMarqueeMotion({
+  container,
+  scrollContainer,
+  scrollSpringConfig,
+  useScrollVelocity,
+  slowDownSpringConfig,
+  slowdownOnHover,
+  slowDownFactor,
+  baseVelocity,
+  direction,
+  scrollAwareDirection,
+  draggable,
+  dragSensitivity,
+  dragVelocityDecay,
+  dragAwareDirection,
+  grabCursor,
+}: {
+  container: RefObject<HTMLDivElement | null>;
+} & Required<
+  Pick<
+    MarqueeAlongSvgPathProps,
+    | "scrollSpringConfig"
+    | "useScrollVelocity"
+    | "slowDownSpringConfig"
+    | "slowdownOnHover"
+    | "slowDownFactor"
+    | "baseVelocity"
+    | "direction"
+    | "scrollAwareDirection"
+    | "draggable"
+    | "dragSensitivity"
+    | "dragVelocityDecay"
+    | "dragAwareDirection"
+    | "grabCursor"
+  >
+> &
+  Pick<MarqueeAlongSvgPathProps, "scrollContainer">) {
+  const baseOffset = useMotionValue(0);
+  const reduced = useReducedMotion();
 
   // Scroll tracking
   const { scrollY } = useScroll({
@@ -376,13 +330,137 @@ const MarqueeAlongSvgPath = ({
     }
   };
 
+  const setHovered = useCallback((hovered: boolean) => {
+    isHovered.current = hovered;
+  }, []);
+
+  return {
+    baseOffset,
+    setHovered,
+    handlers: {
+      onPointerDown: handlePointerDown,
+      onPointerMove: handlePointerMove,
+      onPointerUp: handlePointerUp,
+      onPointerCancel: handlePointerUp,
+    },
+  };
+}
+
+const MarqueeAlongSvgPath = ({
+  children,
+  className,
+
+  // Path defaults
+  path,
+  pathId,
+  preserveAspectRatio = "xMidYMid meet",
+  showPath = false,
+
+  // SVG defaults
+  width = "100%",
+  height = "100%",
+  viewBox = "0 0 100 100",
+
+  // Marquee defaults
+  baseVelocity = 5,
+  direction = "normal",
+  easing,
+  slowdownOnHover = false,
+  slowDownFactor = 0.3,
+  slowDownSpringConfig = { damping: 50, stiffness: 400 },
+
+  // Scroll defaults
+  useScrollVelocity = false,
+  scrollAwareDirection = false,
+  scrollSpringConfig = { damping: 50, stiffness: 400 },
+  scrollContainer,
+
+  // Items repetition
+  repeat = 3,
+
+  // Drag defaults
+  draggable = false,
+  dragSensitivity = 0.2,
+  dragVelocityDecay = 0.96,
+  dragAwareDirection = false,
+  grabCursor = false,
+
+  // Z-index defaults
+  enableRollingZIndex = true,
+  zIndexBase = 1, // Base z-index value
+  zIndexRange = 10, // Range of z-index values to use
+
+  cssVariableInterpolation = [],
+
+  // Responsive defaults
+  responsive = false,
+}: MarqueeAlongSvgPathProps) => {
+  const container = useRef<HTMLDivElement>(null);
+  const marqueeContainerRef = useRef<HTMLDivElement>(null);
+
+  const pathRef = useRef<SVGPathElement>(null);
+
+  useResponsiveScale(responsive, viewBox, container, marqueeContainerRef);
+
+  // Create an array of items outside of the render function
+  const items = React.useMemo(() => {
+    const childrenArray = React.Children.toArray(children);
+
+    return childrenArray.flatMap((child, childIndex) =>
+      Array.from({ length: repeat }, (_, repeatIndex) => {
+        const itemIndex = repeatIndex * childrenArray.length + childIndex;
+        const key = `${childIndex}-${repeatIndex}`;
+        return {
+          child,
+          childIndex,
+          repeatIndex,
+          itemIndex,
+          key,
+        };
+      }),
+    );
+  }, [children, repeat]);
+
+  // Function to calculate z-index based on offset distance
+  const calculateZIndex = useCallback(
+    (offsetDistance: number) => {
+      if (!enableRollingZIndex) {
+        return undefined;
+      }
+
+      // Simple progress-based z-index
+      const normalizedDistance = offsetDistance / 100;
+      return Math.floor(zIndexBase + normalizedDistance * zIndexRange);
+    },
+    [enableRollingZIndex, zIndexBase, zIndexRange],
+  );
+
+  // Generate a random ID for the path if not provided
+  const generatedId = useId();
+  const id = pathId || `marquee-path-${generatedId.replace(/:/g, "")}`;
+
+  const { baseOffset, setHovered, handlers } = useMarqueeMotion({
+    container,
+    scrollContainer,
+    scrollSpringConfig,
+    useScrollVelocity,
+    slowDownSpringConfig,
+    slowdownOnHover,
+    slowDownFactor,
+    baseVelocity,
+    direction,
+    scrollAwareDirection,
+    draggable,
+    dragSensitivity,
+    dragVelocityDecay,
+    dragAwareDirection,
+    grabCursor,
+  });
+
   return (
     <div
       ref={container}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
+      {...handlers}
       className={cn("relative", className)}
     >
       <div
@@ -421,9 +499,7 @@ const MarqueeAlongSvgPath = ({
             enableRollingZIndex={enableRollingZIndex}
             calculateZIndex={calculateZIndex}
             cssVariableInterpolation={cssVariableInterpolation}
-            onHoverChange={(hovered) => {
-              isHovered.current = hovered;
-            }}
+            onHoverChange={setHovered}
           >
             {child}
           </MarqueeItem>
